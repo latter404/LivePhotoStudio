@@ -256,7 +256,12 @@ enum LivePhotoEngine {
             start: CMTime(seconds: start, preferredTimescale: 60000),
             end: CMTime(seconds: end, preferredTimescale: 60000)
         )
-        await session.export()
+        await withTaskCancellationHandler(operation: {
+            await session.export()
+        }, onCancel: {
+            session.cancelExport()
+        })
+        try Task.checkCancellation()
         if session.status != .completed {
             throw EngineError.cannotWrite(session.error?.localizedDescription ?? "export failed")
         }

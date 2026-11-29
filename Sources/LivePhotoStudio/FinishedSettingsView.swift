@@ -1,10 +1,20 @@
 import SwiftUI
+import AppKit
 
 struct FinishedSettingsView: View {
     @Bindable private var preferences = FinishedPreferences.shared
     @Bindable var model: Model
     @Environment(\.dismiss) private var dismiss
     @State private var showsLocationStatus = false
+
+    private var storageSummaryText: String {
+        let count = model.finishedItems.count
+        let sizeText = ByteCountFormatter.string(fromByteCount: model.finishedTotalBytes, countStyle: .file)
+        if UIStrings.isEnglish {
+            return "\(count) \(count == 1 ? "item" : "items") · \(sizeText)"
+        }
+        return "共 \(count) 项 · 占用 \(sizeText)"
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -46,19 +56,42 @@ struct FinishedSettingsView: View {
                 HStack {
                     Label(L("保存位置"), systemImage: "externaldrive").font(.headline)
                     Spacer()
+                    Button(L("在访达中显示")) {
+                        NSWorkspace.shared.open(preferences.directoryURL)
+                    }
+                    .disabled(!FileManager.default.fileExists(atPath: preferences.directoryPath))
                     Button(L("更改…")) {
-                        model.finishedStatus = ""; showsLocationStatus = true
+                        model.setFinishedStatus(""); showsLocationStatus = true
                         model.chooseFinishedLocation()
                     }.disabled(model.busy)
                 }
                 Text(preferences.directoryPath)
                     .font(.callout).foregroundStyle(.secondary).lineLimit(2).truncationMode(.middle)
                     .help(preferences.directoryPath).textSelection(.enabled)
+                HStack {
+                    Text(storageSummaryText)
+                        .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                    Spacer()
+                    if !model.unavailableFinishedIDs.isEmpty {
+                        Button(role: .destructive) {
+                            showsLocationStatus = true
+                            model.removeUnavailableFinished()
+                        } label: {
+                            Text(UIStrings.isEnglish
+                                 ? "Clean Unavailable (\(model.unavailableFinishedIDs.count))"
+                                 : "清理不可用项 (\(model.unavailableFinishedIDs.count))")
+                        }
+                        .controlSize(.small)
+                        .disabled(model.busy)
+                    }
+                }
             }
             if showsLocationStatus && !model.finishedStatus.isEmpty {
                 HStack(spacing:8) {
                     if model.busy { ProgressView().controlSize(.small) }
-                    Text(L(model.finishedStatus)).font(.caption).foregroundStyle(.secondary)
+                    Text(L(model.finishedStatus))
+                        .font(.caption)
+                        .foregroundStyle(model.finishedStatusIsError ? Color.red : Color.secondary)
                 }
             }
         }

@@ -21,6 +21,7 @@ struct Watermark: Sendable, Equatable {
   return URL(fileURLWithPath:imagePath)
  }
  var displayName: String { imageURL?.lastPathComponent ?? "" }
+ static func preloadImage(at url:URL) { WatermarkImageCache.shared.preload(url:url) }
  func stamp(in size: CGSize) -> (CGImage, CGRect)? {
  guard active, size.width.isFinite, size.height.isFinite, size.width > 0, size.height > 0, scale.isFinite else { return nil }
  let short = min(size.width,size.height), margin = short * 0.03
@@ -101,15 +102,64 @@ struct Watermark: Sendable, Equatable {
 }
 
 private final class WatermarkImageCache: @unchecked Sendable {
+ private struct Key: Hashable {
+  let path: String
+  let modificationDate: Date?
+  let fileSize: Int?
+ }
+ private struct Entry {
+  let image: CGImage
+  let cost: Int
+ }
  static let shared=WatermarkImageCache()
  private let lock=NSLock()
- private var entries:[String:CGImage]=[:]
+ private var entries:[Key:Entry]=[:]
+ private var order:[Key]=[]
+ private var cost=0
+ private let limit=16*1024*1024
+
+ func preload(url:URL) {
+  Task.detached(priority:.userInitiated) {
+   _ = WatermarkImageCache.shared.image(for:url)
+  }
+ }
+
  func image(for url:URL)->CGImage? {
-  let key=url.standardizedFileURL.path
-  lock.lock();if let image=entries[key] {lock.unlock();return image};lock.unlock()
-  guard let source=CGImageSourceCreateWithURL(url as CFURL,nil),
-        let image=CGImageSourceCreateImageAtIndex(source,0,[kCGImageSourceShouldCache:true] as CFDictionary) else {return nil}
-  lock.lock();entries[key]=image;lock.unlock();return image
+  let normalized=url.standardizedFileURL
+  let values=try? normalized.resourceValues(forKeys:[.contentModificationDateKey,.fileSizeKey])
+  let key=Key(path:normalized.path,modificationDate:values?.contentModificationDate,fileSize:values?.fileSize)
+  lock.lock()
+  if let entry=entries[key] {
+   order.removeAll { $0 == key }; order.append(key)
+   lock.unlock(); return entry.image
+  }
+  lock.unlock()
+  guard let source=CGImageSourceCreateWithURL(normalized as CFURL,[kCGImageSourceShouldCache:false] as CFDictionary) else { return nil }
+  // Respect EXIF orientation and cap oversized source rasters so portrait HEIC/JPEG
+  // stamps render upright without exhausting memory.
+  let options:[CFString:Any]=[
+   kCGImageSourceCreateThumbnailFromImageAlways:true,
+   kCGImageSourceCreateThumbnailWithTransform:true,
+   kCGImageSourceThumbnailMaxPixelSize:2048,
+   kCGImageSourceShouldCacheImmediately:true
+  ]
+  guard let image=CGImageSourceCreateThumbnailAtIndex(source,0,options as CFDictionary)
+     ?? CGImageSourceCreateImageAtIndex(source,0,[kCGImageSourceShouldCache:true] as CFDictionary) else { return nil }
+  let (bytes,overflow)=image.bytesPerRow.multipliedReportingOverflow(by:image.height)
+  guard !overflow, bytes <= limit else { return image }
+  lock.lock(); defer { lock.unlock() }
+  if let existing=entries[key] { return existing.image }
+  // Evict stale versions of the same file path immediately.
+  for stale in order where stale.path == key.path {
+   if let removed=entries.removeValue(forKey:stale) { cost -= removed.cost }
+  }
+  order.removeAll { $0.path == key.path }
+  while (cost + bytes > limit || order.count >= 12), let oldest=order.first {
+   order.removeFirst()
+   if let removed=entries.removeValue(forKey:oldest) { cost -= removed.cost }
+  }
+  entries[key]=Entry(image:image,cost:bytes); order.append(key); cost += bytes
+  return image
  }
 }
 

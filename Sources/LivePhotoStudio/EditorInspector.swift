@@ -98,7 +98,9 @@ struct EditorInspector: View {
             .help(L("默认输出不超过 3 秒。拖动时间轴选区两端可自定时长；自定后切换速度会保留原视频选区。"))
             if model.speed != 1 {
                 if !model.gifMode {
-                    Text(L("变速会高质量重新编码；HDR 转为 SDR，声音保持音调。"))
+                    Text(L(model.sourceIsHDR && (!model.custom || model.hevc) && model.activeWatermark == nil
+                           ? "变速会高质量重新编码；HEVC 自动保留 HDR，声音保持音调。"
+                           : "变速会高质量重新编码；HDR 转为 SDR，声音保持音调。"))
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -165,6 +167,15 @@ struct EditorInspector: View {
                         }.labelsHidden().frame(height: controlHeight)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    HStack {
+                        fieldLabel("封面", symbol: "photo")
+                        Spacer()
+                        Picker(L("封面格式"), selection: $model.useHEIC) {
+                            Text("JPEG").tag(false); Text("HEIC").tag(true)
+                        }.labelsHidden().frame(height: controlHeight)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .help(L("JPEG 兼容性最好；HEIC 体积更小且支持更广色域。"))
                 }
             }
         }

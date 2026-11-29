@@ -91,8 +91,8 @@ enum LiveCollage {
  layers.append(layer)
  }
  if options.includeFirstAudio {
- let audioInputIndex=min(max(0,options.audioIndex),inputs.count-1)
- let asset=AVURLAsset(url:inputs[audioInputIndex])
+ let audioInputIndex=min(max(0,options.audioIndex),assets.count-1)
+ let asset=assets[audioInputIndex]
  for audio in try await asset.loadTracks(withMediaType:.audio) where try await audio.load(.isEnabled) {
  let available=CMTimeRangeGetIntersection(range,otherRange:try await audio.load(.timeRange))
  if available.duration > .zero,let target=composition.addMutableTrack(withMediaType:.audio,preferredTrackID:kCMPersistentTrackID_Invalid) {try target.insertTimeRange(available,of:audio,at:available.start)}
@@ -112,7 +112,8 @@ enum LiveCollage {
  let out=AVURLAsset(url:movie)
  guard let track=try await out.loadTracks(withMediaType:.video).first else {throw EngineError.noVideoTrack}
  let outSize=try await track.load(.naturalSize),rate=try await track.load(.nominalFrameRate),duration=try await out.load(.duration).seconds
- guard outSize==geometry.size,abs(rate-Float(options.fps))<0.2,abs(duration-seconds)<0.035 else {throw EngineError.cannotWrite(L("拼图输出参数不一致"))}
+ let durationTolerance = max(0.035, 1.0 / Double(options.fps) + 0.01)
+ guard outSize==geometry.size,abs(rate-Float(options.fps))<0.2,abs(duration-seconds)<=durationTolerance else {throw EngineError.cannotWrite(L("拼图输出参数不一致"))}
  var settings=ConversionSettings();settings.trimEnd=seconds;settings.frameTime=seconds/2
  let pair=try await LivePhotoEngine.convert(input:movie,outputDir:directory,baseName:"LiveCollage",settings:settings)
  try FileManager.default.removeItem(at:movie);succeeded=true

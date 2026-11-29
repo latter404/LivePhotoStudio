@@ -56,7 +56,7 @@ enum FinishedExport {
             try Task.checkCancellation()
             let values = try item.directory(in: root).resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
             guard values.isDirectory == true, values.isSymbolicLink != true else { throw incomplete() }
-            let extensions = item.kind == .livePhoto ? ["JPG", "MOV"] : ["gif"]
+            let extensions = item.kind == .livePhoto ? [item.resolvedImageExtension, "MOV"] : ["gif"]
             let base = safeTitle(item.title, fallback: item.kind == .livePhoto ? "LivePhoto" : "GIF")
                 + "-" + String(item.id.uuidString.prefix(8))
             let name = try unusedName(base, extensions: extensions, in: destination, reserved: reserved)

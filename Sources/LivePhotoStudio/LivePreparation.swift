@@ -15,6 +15,7 @@ struct LivePreparation {
  let watermark:Watermark?
  var crop:CropRegion? = nil
  var speed:Double = 1
+ var useHEIC:Bool = false
  var outputDuration:Double { length / speed }
  var reencodes:Bool { custom || speed != 1 || watermark != nil || (crop != nil && crop?.isFull == false) }
  func generate(in directory:URL) async throws -> ConversionResult {
@@ -31,6 +32,7 @@ struct LivePreparation {
  var settings=ConversionSettings()
  settings.trimStart=reencodes ? 0 : start;settings.trimEnd=reencodes ? 0 : start+length
  settings.frameTime=max(0,min(cover,length-0.00002))/speed;settings.dropAudio=mute
+ settings.useHEIC=custom && useHEIC
  let pair=try await LivePhotoEngine.convert(input:reencodes ? temp : input,outputDir:directory,baseName:"LivePhoto",settings:settings,quarterTurns:reencodes ? 0 : turns)
  guard await Verifier.verify(imageURL:pair.imageURL,movURL:pair.movURL).allSatisfy({$0.status == .pass}) else { throw EngineError.cannotWrite("生成结果未通过配对校验") }
  return ConversionResult(imageURL:pair.imageURL,movURL:pair.movURL,assetID:pair.assetID,baseName:pair.baseName,clipDuration:pair.clipDuration,videoWasCopied:pair.videoWasCopied && !reencodes)

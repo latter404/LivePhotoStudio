@@ -4,61 +4,65 @@
 
 <p align="center">Native macOS video-to-Live-Photo and GIF tool</p>
 
-<p align="center"><a href="https://github.com/latter404/LivePhotoStudio/releases">Download</a> · <a href="README.md">简体中文</a> · <a href="RELEASE_NOTES.md">Release notes</a> · <a href="https://github.com/latter404/LivePhotoStudio/issues">Report an issue</a></p>
+<p align="center"><a href="https://github.com/latter404/LivePhotoStudio/releases/latest">Download</a> · <a href="README.md">简体中文</a> · <a href="RELEASE_NOTES.md">Release notes</a> · <a href="https://github.com/latter404/LivePhotoStudio/issues">Report an issue</a></p>
 
 **macOS 14+ · Apple silicon / Intel · English / Simplified Chinese · MIT licensed**
 
-LivePhoto Studio is a native macOS app for turning video clips into Live Photos or GIFs. Processing stays on the Mac by default; no separate FFmpeg, Python, Homebrew, or Xcode installation is required at runtime.
+LivePhoto Studio is a native macOS app for turning video clips into Live Photos or GIFs. Processing runs completely offline on your Mac by default, with no separate FFmpeg, Python, Homebrew, or Xcode installation required at runtime.
 
 ## Feature screenshots
 
-![LivePhoto Studio editor with video preview, timeline, and output settings](Assets/editor-1.7.1-final.png)
+![LivePhoto Studio editor with video preview, timeline selection, and output settings](Assets/editor-1.8.0.png)
 
-![LivePhoto Studio output settings with original size, resolution, and frame-rate controls](Assets/output-1.7.1-final.png)
+![LivePhoto Studio custom output settings with resolution, frame rate, codec, and HEIC/JPEG cover options](Assets/output-1.8.0.png)
 
-![LivePhoto Studio GIF output settings and size estimate](Assets/output-gif-1.7.1-final.png)
+![LivePhoto Studio GIF output settings and size estimate](Assets/output-gif-1.8.0.png)
 
-![LivePhoto Studio processed list with selection, preview, and batch actions](Assets/processed-1.7.1-final.png)
+![LivePhoto Studio processed list with type filter, multi-selection, preview, and batch actions](Assets/processed-1.8.0.png)
 
-![LivePhoto Studio Live Photo collage with two different landscape clips](Assets/collage-1.7.1-final.png)
+![LivePhoto Studio Live Photo collage with stacked clips and audio selection](Assets/collage-1.8.0.png)
 
 ## Features
 
-- **Video to Live Photo or GIF:** Select a clip on the timeline, choose a cover, preview it, and process.
+- **Video to Live Photo or GIF:** Trim on the timeline, pick a cover frame, preview changes, and cancel long exports with live progress feedback.
 - **Three-second default and custom duration:** Output defaults to at most three seconds; drag either selection edge for a custom duration.
-- **Speed and GIF estimates:** Choose 0.25×, 0.5×, 1×, 1.5×, 2×, or 4×. See a GIF size estimate before processing and the actual size afterward.
-- **Crop and rotate:** Common landscape/portrait ratios, freeform crop, and left/right 90° rotation without black borders.
-- **Watermark and mute:** Text or image watermarks with adjustable size, opacity, and free positioning, plus mute.
-- **Original size and custom parameters:** Keep original size by default, or adjust resolution and frame rate with 4K / 8K and 24 / 25 / 30 / 50 / 60 fps options.
-- **Continuous creation and batch actions:** Process multiple clips, then select, delete, export, add to Photos, AirDrop, or make a collage from **Processed**.
-- **Collage and audio selection:** Drag to reorder clips, choose which Live Photo keeps its audio, and preserve the Live Photo structure.
-- **Mac integration:** Drag and drop, `⌘O`, a top-level Finder context-menu action, first-use guidance, English/Chinese UI, and light/dark appearance.
+- **Speed and GIF optimization:** Choose `0.25×`, `0.5×`, `1×`, `1.5×`, `2×`, or `4×` speed. GIF export shows a size estimate beforehand and uses sequential decoding with inter-frame dirty-rect compression.
+- **Crop, rotate, watermark, and mute:** Common landscape/portrait aspect ratios, freeform crop, 90° left/right rotation without black borders, text or image watermarks (resizable, adjustable opacity, draggable), and one-click mute.
+- **Passthrough, HDR, and HEIC covers:** Copies encoded video without re-encoding when no visual edit is needed. Custom output supports 480p–8K, 24/25/30/50/60 fps, H.264/HEVC, automatic 10-bit HLG/PQ HDR preservation for watermark-free HEVC transcodes, and optional JPEG or HEIC covers.
+- **Continuous creation and batch delivery:** Process multiple clips, filter by type (All / Live / GIF) in **Processed**, and batch export, add to Photos, AirDrop, reveal in Finder, or manage local storage.
+- **Live Photo collage:** Combine 2–9 Live Photos with a vertical default layout for distinct clips, drag-to-reorder tiles, per-tile audio selection or full mute, and full Live Photo pairing (generated collages are excluded from being nested into new collages).
+- **Mac integration:** Drag and drop, a top-level Finder context-menu action, keyboard shortcuts (`Space` play/pause, `←/→` nudge cover, `⌘[` / `⌘]` rotate, `⌘E` export, `⌘O` open), first-use guide, English/Simplified Chinese UI, and light/dark appearance.
 
 ## Download and install
 
-1. Open [Releases](https://github.com/latter404/LivePhotoStudio/releases) and download the installer for the version you want.
-2. Extract it and drag **实况工坊.app** into **Applications**. Quit the previous version before updating.
-3. Release packages are ad-hoc signed and are not Apple Developer ID signed or notarized. macOS may show a source-verification prompt on first launch.
+1. Open [Latest Release](https://github.com/latter404/LivePhotoStudio/releases/latest) and download `LivePhotoStudio-x.y.z-macOS.zip`.
+2. Extract it and drag **实况工坊.app** (displayed as **LivePhoto Studio** on English macOS) into **Applications**. Quit the previous version before updating.
+3. **First-launch security prompt:** Release builds are currently ad-hoc signed rather than Apple Developer ID notarized, so macOS may block the app on first launch. Allow it using either method:
+   - **System Settings:** Try opening the app once, then go to **System Settings → Privacy & Security**, scroll down to **Security**, click **Open Anyway**, and authenticate.
+   - **Terminal:**
+     ```sh
+     xattr -dr com.apple.quarantine /Applications/实况工坊.app
+     ```
 
-Drop in a video, click the drop area, or press `⌘O`. Adjust editing and output settings on the right, then click **Process**. Process more clips and open **Processed** for batch actions.
+## Usage
+
+Drop in a video, click the drop area, or press `⌘O`. Adjust editing and output settings on the right, then click **Process**. For multiple clips or collages, open **Processed** for batch actions.
 
 | Goal | Action |
 | --- | --- |
 | Save to Photos | **Add to Photos** |
-| Send to another device | **AirDrop** |
-| Save to a folder | **Export**: paired JPG + MOV for Live Photos, `.gif` for GIFs |
+| Send to iPhone / other devices | **AirDrop** |
+| Save to a local folder | **Export**: paired `JPG`/`HEIC` + `MOV` for Live Photos, `.gif` for GIFs |
 
-Files go directly into the chosen folder, without per-item folders or overwriting existing files. Enable the Finder extension in System Settings to use the context-menu action.
+Exported files are written directly into the chosen folder without per-item subfolders or overwriting existing files. Enable **LivePhoto Studio Finder** in **System Settings → General → Login Items & Extensions → Finder Extensions** to use the Finder context menu.
 
-## Quality and output
+## Quality, privacy, and output notes
 
-- When there is no actual crop, watermark, speed change, or custom output setting, encoded video data is copied without re-encoding when the source codec supports passthrough.
-- Cropping, watermarking, speed changes, and custom size/frame rate re-encode video. The current processing path outputs SDR and converts HDR footage to standard dynamic range; this is not guaranteed lossless.
-- A 90° rotation alone uses orientation metadata and adds no black borders.
-- GIFs have at most 256 colors and no audio. Original-size high-resolution GIFs may require more time, memory, and disk space.
-- A Live Photo combines a still image and a video. Keep exported JPG + MOV files together; ordinary file viewers may not display LIVE.
-
-Processing stays local by default. Results are handed to Photos, AirDrop, or a user-selected location only when the corresponding action is invoked.
+- **Passthrough vs. re-encoding:** When there is no crop, watermark, speed change, or custom output override, compatible source video is copied without re-encoding. A 90° rotation alone uses orientation metadata and adds no black borders.
+- **HDR support:** Watermark-free HEVC transcoding automatically detects and preserves 10-bit HLG/PQ HDR (falling back to SDR if unsupported). Watermarks, H.264 output, and Live Photo collages output SDR.
+- **GIF notes:** GIFs are limited to 256 colors with no audio. High-resolution original-size GIFs can be large; use **Custom** to lower resolution or frame rate when needed.
+- **Live Photo pairing:** A Live Photo pairs a still image (`JPG`/`HEIC`) with a `MOV` clip. Keep both files together; standard file viewers may not display a `LIVE` badge.
+- **Local privacy:** All decoding, transcoding, and packaging stay local with no network upload. Outputs leave the app only when you explicitly choose **Add to Photos**, **AirDrop**, or **Export**.
 
 ## Languages and appearance
 
@@ -67,33 +71,24 @@ Processing stays local by default. Results are handed to Photos, AirDrop, or a u
 | Interface language | Follow System, Simplified Chinese, English |
 | Appearance | Follow System, Light, Dark |
 
-Change these from the **Settings** menu. A spotlight guide appears on first use and can be reopened from **Settings → Show Guide**.
-
-## Validation scope
-
-The current source reports 118 passing tests, 1 optional high-resolution fixture skipped, and 0 failures.
-
-- Automated tests cover Live Photo pairing metadata, timing, speed, GIF estimates, crop, rotation, watermarks, batch results, file export, and failure cleanup.
-- The build workflow checks the Apple silicon / Intel universal package, Finder extension, signing, resources, and runtime dependencies.
-- Screenshots illustrate the interface; they are not a substitute for complete device compatibility coverage.
-- 4K / 8K options describe supported output paths; time and availability depend on the source, codec, memory, and disk space.
+Change these anytime from the **Settings** menu, or reopen the walkthrough via **Settings → Show Guide**.
 
 ## License and third-party notices
 
-Author: [latter404](https://github.com/latter404). This project is distributed under the [MIT License](LICENSE).
+Author: [latter404](https://github.com/latter404). Source code is distributed under the [MIT License](LICENSE).
 
 - [Revive](https://github.com/Ed3110/Revive): portions of conversion, verification, and test code are based on or adapted from this project; its MIT copyright and license are preserved.
 - [makelive](https://github.com/RhetTbull/makelive): reference for Live Photo sharing packages; its MIT copyright and license are preserved.
 
-See [Third-party notices](Licenses/THIRD_PARTY_NOTICES.txt) for pinned references and reuse scope. Complete license texts are distributed with the source and app and can be opened from **About → Open-source Licenses**. Apple system frameworks, SF Symbols, product names, and the app icon are not relicensed under this project's MIT notice.
+See [Third-party notices](Licenses/THIRD_PARTY_NOTICES.txt) for pinned references and reuse scope. Complete license texts are also available inside the app under **About → Open-source Licenses**. Apple system frameworks, SF Symbols, product names, and the app icon are not relicensed under this project's MIT notice.
 
 ## Build from source
 
-Building requires full Xcode, the macOS SDK, and Python 3. Python is used only to prepare and validate the app bundle; it is not a runtime dependency.
+Building requires full Xcode, the macOS SDK, and Python 3 (used only to assemble and validate the app bundle, not at runtime):
 
 ```sh
 zsh build.sh
 swift test
 ```
 
-The test entry point is [Tests](Tests/LivePhotoStudioTests).
+Tests live in [Tests/LivePhotoStudioTests](Tests/LivePhotoStudioTests).

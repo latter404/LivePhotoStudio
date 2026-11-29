@@ -3,7 +3,44 @@ import Foundation
 import CoreImage
 
 enum Transcode {
- static func run(input: URL, output: URL, start: Double, end: Double, maxEdge: Int, fps: Int, hevc: Bool, quarterTurns: Int = 0, watermark: Watermark? = nil, crop: CropRegion? = nil, speed: Double = 1) async throws {
+ struct ColorProfile: Equatable, Sendable {
+  let primaries: String
+  let transfer: String
+  let matrix: String
+  let isHDR: Bool
+
+  static let sdr709 = ColorProfile(
+   primaries: AVVideoColorPrimaries_ITU_R_709_2,
+   transfer: AVVideoTransferFunction_ITU_R_709_2,
+   matrix: AVVideoYCbCrMatrix_ITU_R_709_2,
+   isHDR: false
+  )
+ }
+
+ static func detectColorProfile(for track: AVAssetTrack) async -> ColorProfile {
+  guard let desc = try? await track.load(.formatDescriptions).first else { return .sdr709 }
+  if let transfer = CMFormatDescriptionGetExtension(desc, extensionKey: kCMFormatDescriptionExtension_TransferFunction) as? String {
+   if transfer == (kCMFormatDescriptionTransferFunction_ITU_R_2100_HLG as String) {
+    return ColorProfile(
+     primaries: AVVideoColorPrimaries_ITU_R_2020,
+     transfer: AVVideoTransferFunction_ITU_R_2100_HLG,
+     matrix: AVVideoYCbCrMatrix_ITU_R_2020,
+     isHDR: true
+    )
+   }
+   if transfer == (kCMFormatDescriptionTransferFunction_SMPTE_ST_2084_PQ as String) {
+    return ColorProfile(
+     primaries: AVVideoColorPrimaries_ITU_R_2020,
+     transfer: AVVideoTransferFunction_SMPTE_ST_2084_PQ,
+     matrix: AVVideoYCbCrMatrix_ITU_R_2020,
+     isHDR: true
+    )
+   }
+  }
+  return .sdr709
+ }
+
+ static func run(input: URL, output: URL, start: Double, end: Double, maxEdge: Int, fps: Int, hevc: Bool, quarterTurns: Int = 0, watermark: Watermark? = nil, crop: CropRegion? = nil, speed: Double = 1, preserveHDR: Bool = true) async throws {
  try MediaTiming.validate(speed:speed)
  guard start.isFinite,end.isFinite,start>=0,end>start,maxEdge>=0,maxEdge<=32768,fps>=0,fps<=240 else { throw EngineError.cannotWrite("导出时间范围、尺寸或帧率无效") }
  try Task.checkCancellation()
@@ -13,6 +50,9 @@ enum Transcode {
  let selectedEnd=min(end,duration)
  guard let originalTrack=try await original.loadTracks(withMediaType:.video).first else { throw EngineError.noVideoTrack }
  let sourceFPS=try await originalTrack.load(.nominalFrameRate)
+ let sourceProfile = await detectColorProfile(for: originalTrack)
+ // Preserve HDR (10-bit HLG/PQ) when exporting HEVC without SDR-only Core Image raster watermark.
+ let activeProfile = (preserveHDR && hevc && watermark == nil && sourceProfile.isHDR) ? sourceProfile : .sdr709
  let asset = speed == 1 ? original : try await MediaTiming.retimed(original,start:start,end:selectedEnd,speed:speed)
  let end = speed == 1 ? selectedEnd : (selectedEnd-start)/speed
  let start = speed == 1 ? start : 0
@@ -35,40 +75,44 @@ enum Transcode {
  let width = max(2, floor(cropRect.width * scale / 2) * 2)
  let height = max(2, floor(cropRect.height * scale / 2) * 2)
  guard hevc || max(width,height)<=4096 else { throw EngineError.cannotWrite("4K 以上的自定义导出请选择 HEVC 编码。") }
- let composition = AVMutableVideoComposition()
- composition.renderSize = CGSize(width: width, height: height)
- composition.sourceTrackIDForFrameTiming = kCMPersistentTrackID_Invalid
- guard sourceFPS.isFinite,sourceFPS>0 else { throw EngineError.cannotRead("视频帧率无效") }
- composition.frameDuration = fps == 0 ? CMTime(seconds: 1 / min(240,max(1,Double(sourceFPS)*speed)), preferredTimescale: 60000) : CMTime(value: 1, timescale: Int32(fps))
- composition.colorPrimaries = AVVideoColorPrimaries_ITU_R_709_2
- composition.colorTransferFunction = AVVideoTransferFunction_ITU_R_709_2
- composition.colorYCbCrMatrix = AVVideoYCbCrMatrix_ITU_R_709_2
- let instruction = AVMutableVideoCompositionInstruction()
- instruction.timeRange = CMTimeRange(start: .zero, duration: try await asset.load(.duration))
- let layer = AVMutableVideoCompositionLayerInstruction(assetTrack: track)
- layer.setTransform(transform.concatenating(CGAffineTransform(translationX: -bounds.minX-cropRect.minX, y: -bounds.minY-cropRect.minY)).concatenating(CGAffineTransform(scaleX: scale, y: scale)), at: .zero)
- instruction.layerInstructions = [layer]; composition.instructions = [instruction]
- var finalComposition = composition
- if let label=watermark?.ciStamp(in:composition.renderSize) {
- let canvas=CGRect(x:0,y:0,width:width,height:height)
- let filtered=AVMutableVideoComposition(asset:asset,applyingCIFiltersWithHandler: { request in
- let source=request.sourceImage
- let sourceWidth=source.extent.width,sourceHeight=source.extent.height
- // Core Image is bottom-left based; editor regions are top-left based.
- let ciCrop=CGRect(x:source.extent.minX+cropRect.minX/bounds.width*sourceWidth,
- y:source.extent.minY+(bounds.height-cropRect.maxY)/bounds.height*sourceHeight,
- width:cropRect.width/bounds.width*sourceWidth,height:cropRect.height/bounds.height*sourceHeight)
- let normalized=source.cropped(to:ciCrop).transformed(by:CGAffineTransform(translationX:-ciCrop.minX,y:-ciCrop.minY)).transformed(by:CGAffineTransform(scaleX:width/ciCrop.width,y:height/ciCrop.height))
- request.finish(with:label.composited(over:normalized).cropped(to:canvas),context:nil)
- })
- filtered.renderSize=composition.renderSize;filtered.frameDuration=composition.frameDuration;filtered.sourceTrackIDForFrameTiming=kCMPersistentTrackID_Invalid
- filtered.colorPrimaries=composition.colorPrimaries;filtered.colorTransferFunction=composition.colorTransferFunction;filtered.colorYCbCrMatrix=composition.colorYCbCrMatrix
- finalComposition=filtered
+ func makeComposition(profile: ColorProfile) async throws -> AVMutableVideoComposition {
+  let composition = AVMutableVideoComposition()
+  composition.renderSize = CGSize(width: width, height: height)
+  composition.sourceTrackIDForFrameTiming = kCMPersistentTrackID_Invalid
+  guard sourceFPS.isFinite,sourceFPS>0 else { throw EngineError.cannotRead("视频帧率无效") }
+  composition.frameDuration = fps == 0 ? CMTime(seconds: 1 / min(240,max(1,Double(sourceFPS)*speed)), preferredTimescale: 60000) : CMTime(value: 1, timescale: Int32(fps))
+  composition.colorPrimaries = profile.primaries
+  composition.colorTransferFunction = profile.transfer
+  composition.colorYCbCrMatrix = profile.matrix
+  let instruction = AVMutableVideoCompositionInstruction()
+  instruction.timeRange = CMTimeRange(start: .zero, duration: try await asset.load(.duration))
+  let layer = AVMutableVideoCompositionLayerInstruction(assetTrack: track)
+  layer.setTransform(transform.concatenating(CGAffineTransform(translationX: -bounds.minX-cropRect.minX, y: -bounds.minY-cropRect.minY)).concatenating(CGAffineTransform(scaleX: scale, y: scale)), at: .zero)
+  instruction.layerInstructions = [layer]; composition.instructions = [instruction]
+  if let label=watermark?.ciStamp(in:composition.renderSize) {
+   let canvas=CGRect(x:0,y:0,width:width,height:height)
+   let filtered=AVMutableVideoComposition(asset:asset,applyingCIFiltersWithHandler: { request in
+    let source=request.sourceImage
+    let sourceWidth=source.extent.width,sourceHeight=source.extent.height
+    // Core Image is bottom-left based; editor regions are top-left based.
+    let ciCrop=CGRect(x:source.extent.minX+cropRect.minX/bounds.width*sourceWidth,
+    y:source.extent.minY+(bounds.height-cropRect.maxY)/bounds.height*sourceHeight,
+    width:cropRect.width/bounds.width*sourceWidth,height:cropRect.height/bounds.height*sourceHeight)
+    let normalized=source.cropped(to:ciCrop).transformed(by:CGAffineTransform(translationX:-ciCrop.minX,y:-ciCrop.minY)).transformed(by:CGAffineTransform(scaleX:width/ciCrop.width,y:height/ciCrop.height))
+    request.finish(with:label.composited(over:normalized).cropped(to:canvas),context:nil)
+   })
+   filtered.renderSize=composition.renderSize;filtered.frameDuration=composition.frameDuration;filtered.sourceTrackIDForFrameTiming=kCMPersistentTrackID_Invalid
+   filtered.colorPrimaries=composition.colorPrimaries;filtered.colorTransferFunction=composition.colorTransferFunction;filtered.colorYCbCrMatrix=composition.colorYCbCrMatrix
+   return filtered
+  }
+  return composition
  }
  let preset = hevc ? (max(width,height)>3840 ? AVAssetExportPresetHEVC7680x4320 : AVAssetExportPresetHEVCHighestQuality) : AVAssetExportPresetHighestQuality
+ var currentProfile = activeProfile
+ var finalComposition = try await makeComposition(profile: currentProfile)
  // AVFoundation can occasionally report a frame rate outside the requested
  // rate after a completed export. Retry once from the original source with a
- // fresh session; never accept a lower frame rate or re-encode a previous result.
+ // fresh session; if an HDR session fails on an exotic track, fall back to SDR.
  for attempt in 0..<2 {
  try Task.checkCancellation()
  guard let session = AVAssetExportSession(asset: asset, presetName: preset) else { throw EngineError.cannotWrite("无法创建转码任务") }
@@ -76,8 +120,17 @@ enum Transcode {
  session.audioTimePitchAlgorithm = .spectral
  session.outputURL = output; session.outputFileType = .mov
  session.timeRange = CMTimeRange(start: CMTime(seconds: start, preferredTimescale: 60000), end: CMTime(seconds: end, preferredTimescale: 60000))
- await session.export()
- guard session.status == .completed else { throw EngineError.cannotWrite(session.error?.localizedDescription ?? "转码失败") }
+ await withTaskCancellationHandler(operation: { await session.export() }, onCancel: { session.cancelExport() })
+ try Task.checkCancellation()
+ if session.status != .completed {
+  if currentProfile.isHDR && attempt == 0 {
+   try? FileManager.default.removeItem(at: output)
+   currentProfile = .sdr709
+   finalComposition = try await makeComposition(profile: currentProfile)
+   continue
+  }
+  throw EngineError.cannotWrite(session.error?.localizedDescription ?? "转码失败")
+ }
  let exported=AVURLAsset(url:output)
  guard let outTrack=try await exported.loadTracks(withMediaType:.video).first else { throw EngineError.noVideoTrack }
  let outSize=try await outTrack.load(.naturalSize)

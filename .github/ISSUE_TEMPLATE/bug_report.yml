@@ -1,0 +1,41 @@
+name: 问题反馈 / Bug Report
+description: 反馈闪退、导出异常、界面显示或兼容性问题
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: 问题描述 / Summary
+      description: 简述遇到了什么问题，以及预期行为。
+    validations:
+      required: true
+  - type: input
+    id: app_version
+    attributes:
+      label: 实况工坊版本 / App Version
+      placeholder: 例如 1.8.0 (build 44)
+    validations:
+      required: true
+  - type: input
+    id: macos_version
+    attributes:
+      label: macOS 版本与芯片 / macOS & Chip
+      placeholder: 例如 macOS 15.3 / Apple M2 Pro
+    validations:
+      required: true
+  - type: textarea
+    id: media_info
+    attributes:
+      label: 视频素材信息 / Source Media Info
+      description: 如有相关素材，请说明格式、分辨率、帧率、是否 HDR 等（无需上传隐私原片）。
+      placeholder: 例如 iPhone 4K 60fps HEVC HDR .MOV
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤 / Steps to Reproduce
+      placeholder: |
+        1. 导入视频
+        2. 开启某项设置（裁切 / 水印 / 自定义分辨率 / GIF / 拼图）
+        3. 点击「处理」后出现……
+    validations:
+      required: true

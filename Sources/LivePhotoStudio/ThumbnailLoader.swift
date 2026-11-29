@@ -11,6 +11,7 @@ import AVFoundation
         let start: Double
         let span: Double
         let count: Int
+        let quarterTurns: Int
     }
     private struct Entry { let images: [NSImage]; let cost: Int }
     private var source: URL?
@@ -25,55 +26,64 @@ import AVFoundation
         source = nil; entries.removeAll(); order.removeAll(); cost = 0
     }
 
-    func load(url: URL, start: Double, span: Double, count: Int = 20) async throws -> [NSImage] {
+    func load(url: URL, start: Double, span: Double, count: Int = 20, quarterTurns: Int = 0) async throws -> [NSImage] {
         try Task.checkCancellation()
         guard start.isFinite, start >= 0, span.isFinite, span > 0, count > 0, count <= 40 else {
             throw CocoaError(.validationMissingMandatoryProperty)
         }
         let url = url.standardizedFileURL
+        let turns = (quarterTurns % 4 + 4) % 4
         if source != url { clear(); source = url }
         let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
         let key = Key(url: url, modificationDate: values?.contentModificationDate,
-                      fileSize: values?.fileSize, start: start, span: span, count: count)
+                      fileSize: values?.fileSize, start: start, span: span, count: count, quarterTurns: turns)
         if let entry = entries[key] {
             order.removeAll { $0 == key }; order.append(key)
             return entry.images
         }
         let requestGeneration = generation
 
-        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
-        generator.appliesPreferredTrackTransform = true
-        generator.maximumSize = CGSize(width: 160, height: 100)
-        // Preserve existing time-tolerance behavior; only thumbnail reuse and
-        // cancellation change. A separate generator belongs to each request.
-        let cancellation = GeneratorCancellation(generator)
-        return try await withTaskCancellationHandler {
-            var images: [NSImage] = []
-            var bytes = 0
-            for index in 0..<count {
-                try Task.checkCancellation()
-                let time = CMTime(seconds: start + span * Double(index) / Double(count), preferredTimescale: 600)
-                let (image, _) = try await generator.image(at: time)
-                images.append(NSImage(cgImage: image, size: .zero))
-                bytes += image.bytesPerRow * image.height
-            }
+        // Decode thumbnails off the main actor so high-res video scrubbing stays responsive.
+        let decoded = try await Task.detached(priority: .utility) { () async throws -> ([CGImage], Int) in
             try Task.checkCancellation()
-            if source == url, generation == requestGeneration, bytes <= limit {
-                if let previous = entries.removeValue(forKey: key) {
-                    cost -= previous.cost; order.removeAll { $0 == key }
+            let asset = try await Rotation.asset(url: url, turns: turns)
+            let generator = AVAssetImageGenerator(asset: asset)
+            generator.appliesPreferredTrackTransform = true
+            generator.maximumSize = CGSize(width: 160, height: 100)
+            let cancellation = GeneratorCancellation(generator)
+            return try await withTaskCancellationHandler {
+                var frames: [CGImage] = []
+                frames.reserveCapacity(count)
+                var bytes = 0
+                for index in 0..<count {
+                    try Task.checkCancellation()
+                    let time = CMTime(seconds: start + span * Double(index) / Double(count), preferredTimescale: 600)
+                    let (image, _) = try await generator.image(at: time)
+                    frames.append(image)
+                    bytes += image.bytesPerRow * image.height
                 }
-                while (cost + bytes > limit || order.count >= 8), let oldest = order.first {
-                    order.removeFirst()
-                    if let removed = entries.removeValue(forKey: oldest) { cost -= removed.cost }
-                }
-                entries[key] = Entry(images: images, cost: bytes)
-                order.append(key); cost += bytes
+                return (frames, bytes)
+            } onCancel: {
+                // Swift Task cancellation alone doesn't stop an AVFoundation decode.
+                cancellation.cancel()
             }
-            return images
-        } onCancel: {
-            // Swift Task cancellation alone doesn't stop an AVFoundation decode.
-            cancellation.cancel()
+        }.value
+
+        try Task.checkCancellation()
+        let images = decoded.0.map { NSImage(cgImage: $0, size: .zero) }
+        let bytes = decoded.1
+        if source == url, generation == requestGeneration, bytes <= limit {
+            if let previous = entries.removeValue(forKey: key) {
+                cost -= previous.cost; order.removeAll { $0 == key }
+            }
+            while (cost + bytes > limit || order.count >= 8), let oldest = order.first {
+                order.removeFirst()
+                if let removed = entries.removeValue(forKey: oldest) { cost -= removed.cost }
+            }
+            entries[key] = Entry(images: images, cost: bytes)
+            order.append(key); cost += bytes
         }
+        return images
     }
 }
 

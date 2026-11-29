@@ -58,7 +58,7 @@ enum UIStrings {
         (#"^可视范围 ([\d.]+)–([\d.]+) 秒$"#, "Visible range $1–$2 s"),
         (#"^左侧 (\d+)%[，,]顶部 (\d+)%[，,]宽度 (\d+)%[，,]高度 (\d+)%$"#, "Left $1%, top $2%, width $3%, height $4%"),
         (#"^隔空投送未完成：(.*)$"#, "AirDrop did not complete: $1"),
-        (#"^([\d]+ × [\d]+ · [\d.]+ fps · [\d.]+) 秒$"#, "$1 s"),
+        (#"^([\d]+ × [\d]+ · [\d.]+ fps(?: · HDR)? · [\d.]+) 秒$"#, "$1 s"),
         (#"^(\d+) 秒$"#, "$1 s")
     ]
 
@@ -236,6 +236,19 @@ enum UIStrings {
         "导出位置不能在处理结果保存文件夹内，请选择其他文件夹。":"Choose an export location outside the processed items folder.",
         "无法创建不重名的导出文件，请更换文件夹。":"Could not create export files with unique names. Choose another folder.",
         "请选择至少一项处理结果。":"Select at least one processed item.",
-        "分享目录已存在，请重试。":"The sharing folder already exists. Try again."
+        "分享目录已存在，请重试。":"The sharing folder already exists. Try again.",
+        "封面":"Cover",
+        "封面格式":"Cover Format",
+        "JPEG 兼容性最好；HEIC 体积更小且支持更广色域。":"JPEG offers widest compatibility; HEIC is smaller with wider color gamut.",
+        "变速会高质量重新编码；HEVC 自动保留 HDR，声音保持音调。":"Speed changes re-encode at high quality. HEVC preserves HDR; audio pitch is preserved.",
+        "点击静音":"Click to Mute",
+        "返回排序":"Back to Reorder",
+        "退出实况预览，返回拖动排序和声音选择":"Exit Live Preview and return to drag reordering and audio selection",
+        "全部":"All",
+        "实况":"Live",
+        "筛选":"Filter",
+        "在访达中显示":"Reveal in Finder",
+        "已清理不可用处理结果":"Cleaned unavailable processed items",
+        "无法解码 GIF 画面":"Could not decode GIF frame"
     ]
 }

@@ -20,18 +20,26 @@ struct FinishedItem: Codable, Identifiable, Sendable {
     var videoWasCopied = false
     var mediaChecksums: [String: String] = [:]
     var mediaSizes: [String: Int64] = [:]
+    var isCollageFlag: Bool? = nil
+    var imageExtension: String? = nil
     // Recomputed on load. Kept out of metadata so a temporary missing file is
     // never committed as the permanent state of the finished item.
     var isAvailable = true
     /// A collage is already a composed Live Photo. Keeping it out of the
     /// collage input set prevents an accidental collage-inside-collage layout.
-    var isCollage: Bool { title == "实况拼图" || title == "Live Collage" }
+    var isCollage: Bool { isCollageFlag ?? (title == "实况拼图" || title == "Live Collage") }
+    var resolvedImageExtension: String {
+        let ext = (imageExtension ?? "JPG").uppercased()
+        return ext == "HEIC" ? "HEIC" : "JPG"
+    }
     private enum CodingKeys: String, CodingKey {
         case id, title, kind, createdAt, start, duration, byteCount, assetID, sourceDuration, videoWasCopied, mediaChecksums, mediaSizes
+        case isCollageFlag = "isCollage"
+        case imageExtension
     }
 
     func directory(in root: URL) -> URL { root.appendingPathComponent(id.uuidString, isDirectory: true) }
-    func imageURL(in root: URL) -> URL { directory(in: root).appendingPathComponent("LivePhoto.JPG") }
+    func imageURL(in root: URL) -> URL { directory(in: root).appendingPathComponent("LivePhoto.\(resolvedImageExtension)") }
     func movURL(in root: URL) -> URL { directory(in: root).appendingPathComponent("LivePhoto.MOV") }
     func gifURL(in root: URL) -> URL { directory(in: root).appendingPathComponent("Animation.gif") }
     func thumbnailURL(in root: URL) -> URL { directory(in: root).appendingPathComponent("Thumbnail.jpg") }
@@ -95,6 +103,21 @@ actor FinishedStore {
         self.trash = trash
     }
 
+    private func loadItem(in directory: URL, expectedID directoryID: UUID) throws -> FinishedItem {
+        guard try isPlainDirectory(directory) else { throw invalidItem() }
+        let metadata = directory.appendingPathComponent("item.json")
+        let metadataSize = try regularFileSize(metadata)
+        guard metadataSize > 0, metadataSize < 1_048_576 else { throw invalidItem() }
+        var item = try JSONDecoder().decode(FinishedItem.self, from: Data(contentsOf: metadata))
+        guard item.id == directoryID, valid(item) else { throw invalidItem() }
+        let assets = item.kind == .livePhoto ? [item.imageURL(in: root), item.movURL(in: root)] : [item.gifURL(in: root)]
+        item.isAvailable = assets.allSatisfy {
+            guard let expected = item.mediaSizes[$0.lastPathComponent], expected > 0 else { return false }
+            return (try? regularFileSize($0)) == expected
+        }
+        return item
+    }
+
     func load() throws -> [FinishedItem] {
         loadWarningCount = 0
         guard FileManager.default.fileExists(atPath: root.path) else { return [] }
@@ -108,16 +131,7 @@ actor FinishedStore {
                       directory.lastPathComponent == directoryID.uuidString,
                       try isPlainDirectory(directory) else { throw invalidItem() }
                 safeDirectoryID = directoryID
-                let metadata = directory.appendingPathComponent("item.json")
-                let metadataSize = try regularFileSize(metadata)
-                guard metadataSize > 0, metadataSize < 1_048_576 else { throw invalidItem() }
-                var item = try JSONDecoder().decode(FinishedItem.self, from: Data(contentsOf: metadata))
-                guard item.id == directoryID, valid(item) else { throw invalidItem() }
-                let assets = item.kind == .livePhoto ? [item.imageURL(in: root), item.movURL(in: root)] : [item.gifURL(in: root)]
-                item.isAvailable = assets.allSatisfy {
-                    guard let expected = item.mediaSizes[$0.lastPathComponent], expected > 0 else { return false }
-                    return (try? regularFileSize($0)) == expected
-                }
+                let item = try loadItem(in: directory, expectedID: directoryID)
                 if !item.isAvailable { loadWarningCount += 1 }
                 items.append(item)
             } catch {
@@ -138,25 +152,44 @@ actor FinishedStore {
         }
     }
 
-    /// Full integrity checking is reserved for selected output actions. Opening
-    /// the collection only performs small metadata and file-size reads.
+    /// Full integrity checking is reserved for selected output actions. Validates
+    /// only the requested UUID directories instead of scanning the entire collection.
     func validate(ids: Set<UUID>) throws -> [FinishedItem] {
         guard !ids.isEmpty else { return [] }
-        let selected = try load().filter { ids.contains($0.id) }
-        guard Set(selected.map(\.id)) == ids else { throw invalidItem() }
-        return try selected.map { original in
-            var item = original
-            guard item.isAvailable else { return item }
-            let assets = item.kind == .livePhoto ? [item.imageURL(in: root), item.movURL(in: root)] : [item.gifURL(in: root)]
-            for asset in assets {
-                try Task.checkCancellation()
-                do {
-                    guard let expected = item.mediaChecksums[asset.lastPathComponent],
-                          try checksum(asset) == expected else { item.isAvailable = false; break }
-                } catch is CancellationError { throw CancellationError() }
-                catch { item.isAvailable = false; break }
+        var validated = [FinishedItem]()
+        validated.reserveCapacity(ids.count)
+        for id in ids {
+            try Task.checkCancellation()
+            let directory = root.appendingPathComponent(id.uuidString, isDirectory: true)
+            guard FileManager.default.fileExists(atPath: directory.path) else { throw invalidItem() }
+            var item: FinishedItem
+            do {
+                item = try loadItem(in: directory, expectedID: id)
+            } catch {
+                if (try? isPlainDirectory(directory)) == true {
+                    let date = (try? directory.resourceValues(forKeys: [.creationDateKey]))?.creationDate ?? .distantPast
+                    item = FinishedItem(id: id, title: id.uuidString, kind: .livePhoto, createdAt: date,
+                        start: 0, duration: 0, byteCount: 0, assetID: nil, isAvailable: false)
+                } else {
+                    throw invalidItem()
+                }
             }
-            return item
+            if item.isAvailable {
+                let assets = item.kind == .livePhoto ? [item.imageURL(in: root), item.movURL(in: root)] : [item.gifURL(in: root)]
+                for asset in assets {
+                    try Task.checkCancellation()
+                    do {
+                        guard let expected = item.mediaChecksums[asset.lastPathComponent],
+                              try checksum(asset) == expected else { item.isAvailable = false; break }
+                    } catch is CancellationError { throw CancellationError() }
+                    catch { item.isAvailable = false; break }
+                }
+            }
+            validated.append(item)
+        }
+        return validated.sorted {
+            if $0.createdAt != $1.createdAt { return $0.createdAt > $1.createdAt }
+            return $0.id.uuidString < $1.id.uuidString
         }
     }
 
@@ -208,19 +241,22 @@ actor FinishedStore {
         }
     }
 
-    func addLive(_ pair: ConversionResult, title: String, start: Double, duration: Double, sourceDuration: Double? = nil) async throws -> FinishedItem {
+    func addLive(_ pair: ConversionResult, title: String, start: Double, duration: Double, sourceDuration: Double? = nil, isCollage: Bool = false) async throws -> FinishedItem {
         guard validTiming(start: start, duration: duration), !pair.assetID.isEmpty else { throw invalidItem() }
         guard try regularFileSize(pair.imageURL) > 0, try regularFileSize(pair.movURL) > 0 else { throw invalidItem() }
         let id = UUID()
+        let ext = pair.imageURL.pathExtension.uppercased() == "HEIC" ? "HEIC" : "JPG"
         return try await commit(id: id, title: title, kind: .livePhoto, start: start, duration: duration,
                           assetID: pair.assetID, videoWasCopied: pair.videoWasCopied, sourceDuration: sourceDuration,
-                          sources: [(pair.imageURL, "LivePhoto.JPG"), (pair.movURL, "LivePhoto.MOV")])
+                          isCollage: isCollage, imageExtension: ext == "JPG" ? nil : ext,
+                          sources: [(pair.imageURL, "LivePhoto.\(ext)"), (pair.movURL, "LivePhoto.MOV")])
     }
 
     func addGIF(_ file: URL, title: String, start: Double, duration: Double, sourceDuration: Double? = nil) async throws -> FinishedItem {
         guard validTiming(start: start, duration: duration), try regularFileSize(file) > 0 else { throw invalidItem() }
         return try await commit(id: UUID(), title: title, kind: .gif, start: start, duration: duration,
                           assetID: nil, videoWasCopied: false, sourceDuration: sourceDuration,
+                          isCollage: false, imageExtension: nil,
                           sources: [(file, "Animation.gif")])
     }
 
@@ -237,7 +273,8 @@ actor FinishedStore {
     }
 
     private func commit(id: UUID, title: String, kind: FinishedItem.Kind, start: Double, duration: Double,
-                        assetID: String?, videoWasCopied: Bool, sourceDuration: Double? = nil, sources: [(URL, String)]) async throws -> FinishedItem {
+                        assetID: String?, videoWasCopied: Bool, sourceDuration: Double? = nil,
+                        isCollage: Bool, imageExtension: String?, sources: [(URL, String)]) async throws -> FinishedItem {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let staging = root.appendingPathComponent("." + id.uuidString + ".inprogress", isDirectory: true)
         let destination = root.appendingPathComponent(id.uuidString, isDirectory: true)
@@ -258,7 +295,8 @@ actor FinishedStore {
         }
         let thumbnailSource: URL
         if kind == .livePhoto {
-            thumbnailSource = staging.appendingPathComponent("LivePhoto.JPG")
+            let imageFileName = "LivePhoto.\(imageExtension ?? "JPG")"
+            thumbnailSource = staging.appendingPathComponent(imageFileName)
             let checks = await Verifier.verify(imageURL: thumbnailSource, movURL: staging.appendingPathComponent("LivePhoto.MOV"))
             guard checks.allSatisfy({ $0.status == .pass }), Verifier.imageAssetID(thumbnailSource) == assetID else {
                 throw EngineError.cannotWrite("实况文件不完整或配对校验失败，请重新导出。")
@@ -274,7 +312,8 @@ actor FinishedStore {
         let cleanedTitle = String(title.trimmingCharacters(in: .whitespacesAndNewlines).prefix(512))
         let item = FinishedItem(id: id, title: cleanedTitle, kind: kind, createdAt: Date(), start: start,
                                 duration: duration, byteCount: byteCount, assetID: assetID,
-                                sourceDuration: sourceDuration, videoWasCopied: videoWasCopied, mediaChecksums: checksums, mediaSizes: sizes)
+                                sourceDuration: sourceDuration, videoWasCopied: videoWasCopied, mediaChecksums: checksums, mediaSizes: sizes,
+                                isCollageFlag: isCollage, imageExtension: imageExtension)
         guard valid(item) else { throw invalidItem() }
         try JSONEncoder().encode(item).write(to: staging.appendingPathComponent("item.json"), options: .atomic)
         try FileManager.default.moveItem(at: staging, to: destination)

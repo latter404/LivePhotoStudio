@@ -60,7 +60,9 @@ import SwiftUI
             ("Open Video", #selector(openVideo), "o", false),
             ("Process", #selector(processCurrent), "p", false),
             ("Processed", #selector(showFinished), "p", true),
-            ("Export Processed Items", #selector(exportFinished), "e", false)
+            ("Export", #selector(exportAction), "e", false),
+            ("Rotate Left", #selector(rotateLeft), "[", false),
+            ("Rotate Right", #selector(rotateRight), "]", false)
         ] {
             let identifier = NSUserInterfaceItemIdentifier("livephoto.shortcut." + NSStringFromSelector(selector))
             guard !host.items.contains(where: { $0.identifier == identifier }) else { continue }
@@ -77,11 +79,16 @@ import SwiftUI
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         guard let action = menuItem.action else { return true }
         if Model.shared.guideStep != nil,
-           [#selector(openVideo), #selector(processCurrent), #selector(showFinished), #selector(exportFinished)].contains(action) { return false }
+           [#selector(openVideo), #selector(processCurrent), #selector(showFinished), #selector(exportAction), #selector(rotateLeft), #selector(rotateRight)].contains(action) { return false }
         switch action {
         case #selector(openVideo): return !Model.shared.busy
         case #selector(processCurrent): return Model.shared.url != nil && !Model.shared.busy && Model.shared.finishedLoaded
-        case #selector(exportFinished): return !Model.shared.selectedFinished.isEmpty && !Model.shared.busy
+        case #selector(exportAction):
+            if Model.shared.busy { return false }
+            if Model.shared.showFinished { return !Model.shared.selectedFinished.isEmpty }
+            return Model.shared.url != nil || !Model.shared.selectedFinished.isEmpty
+        case #selector(rotateLeft), #selector(rotateRight):
+            return Model.shared.url != nil && !Model.shared.busy && !Model.shared.showFinished && !Model.shared.showFinishedSettings
         default: return true
         }
     }
@@ -93,7 +100,16 @@ import SwiftUI
     }
     @objc private func processCurrent() { guard Model.shared.guideStep == nil else { return }; Model.shared.processCurrent() }
     @objc private func showFinished() { guard Model.shared.guideStep == nil else { return }; openMainWindow?(); Model.shared.showFinished = true }
-    @objc private func exportFinished() { guard Model.shared.guideStep == nil else { return }; Model.shared.exportFinished() }
+    @objc private func exportAction() {
+        guard Model.shared.guideStep == nil else { return }
+        if Model.shared.showFinished || (Model.shared.url == nil && !Model.shared.selectedFinished.isEmpty) {
+            Model.shared.exportFinished()
+        } else {
+            Model.shared.export()
+        }
+    }
+    @objc private func rotateLeft() { guard Model.shared.guideStep == nil else { return }; Model.shared.rotate(-1) }
+    @objc private func rotateRight() { guard Model.shared.guideStep == nil else { return }; Model.shared.rotate(1) }
 
     @objc func showAbout() {
         if let aboutPanel { aboutPanel.makeKeyAndOrderFront(nil); return }

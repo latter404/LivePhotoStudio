@@ -32,8 +32,8 @@ private struct GuidePage {
                 detail: english ? "Adjust your settings and click Process. Your clip is saved separately, so you can move on to the next one." : "调整好设置后点「处理」。当前片段会单独保存，你可以继续剪下一段。"),
             GuidePage(target: .collection, symbol: "square.stack", title: english ? "Choose processed items" : "选择处理结果",
                 detail: english ? "Click Processed to browse this session’s results and your history. Preview items or select several to use together." : "点击「已处理」查看本次和历史结果。可逐张预览，也可多选后一起操作。"),
-            GuidePage(target: .delivery, symbol: "square.and.arrow.up", title: english ? "Use your selection" : "统一操作",
-                detail: english ? "Add to Photos, AirDrop and Export all use the selected items. Automatic deletion is off by default; set it separately for each action in Storage & Cleanup." : "添加到照片、隔空投送和导出文件，都作用于已选处理结果。自动删除默认关闭，可在「存储与清理」里分别开启。")
+            GuidePage(target: .delivery, symbol: "square.and.arrow.up", title: english ? "Quick delivery & batch actions" : "快捷发送与批量操作",
+                detail: english ? "Buttons here act directly on the current clip. Open Processed to batch-send, export, or collage multiple saved items. Auto-cleanup is off by default in Storage & Cleanup." : "这里的「添加到照片」「隔空投送」和「导出」会直接处理当前选区；进入「已处理」可对多条结果批量操作或拼图。自动清理默认关闭，可在「存储与清理」中按需开启。")
         ]
     }
 }
