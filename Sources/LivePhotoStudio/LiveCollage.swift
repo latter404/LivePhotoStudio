@@ -67,7 +67,7 @@ enum LiveCollage {
  let composition=AVMutableComposition()
  let assets=inputs.map { AVURLAsset(url:$0) }
  defer {withExtendedLifetime(assets) {}}
- var tracks:[AVAssetTrack]=[],sizes:[CGSize]=[],transforms:[CGAffineTransform]=[],durations:[Double]=[]
+ var tracks:[AVAssetTrack]=[],sizes:[CGSize]=[],transforms:[CGAffineTransform]=[],durations:[Double]=[],profiles:[Transcode.ColorProfile]=[]
  for asset in assets {
  try Task.checkCancellation()
  guard let track=try await asset.loadTracks(withMediaType:.video).first else {throw EngineError.noVideoTrack}
@@ -76,7 +76,24 @@ enum LiveCollage {
  let bounds=CGRect(origin:.zero,size:size).applying(transform)
  guard duration.isFinite,duration>0,bounds.width>0,bounds.height>0 else {throw EngineError.cannotRead(L("拼图片段无效"))}
  tracks.append(track);sizes.append(bounds.size);durations.append(duration)
+ profiles.append(await Transcode.detectColorProfile(for: track))
  transforms.append(transform.concatenating(CGAffineTransform(translationX:-bounds.minX,y:-bounds.minY)))
+ }
+ let hdrProfiles = profiles.filter(\.isHDR)
+ let preferredProfile: Transcode.ColorProfile
+ if hdrProfiles.isEmpty {
+  preferredProfile = .sdr709
+ } else if hdrProfiles.count == profiles.count,
+           hdrProfiles.allSatisfy({ $0.transfer == AVVideoTransferFunction_SMPTE_ST_2084_PQ }) {
+  preferredProfile = hdrProfiles[0]
+ } else {
+  // HLG cleanly accommodates mixed HDR + SDR or HLG + PQ tiles in Apple Live Photos.
+  preferredProfile = Transcode.ColorProfile(
+   primaries: AVVideoColorPrimaries_ITU_R_2020,
+   transfer: AVVideoTransferFunction_ITU_R_2100_HLG,
+   matrix: AVVideoYCbCrMatrix_ITU_R_2020,
+   isHDR: true
+  )
  }
  let seconds=min(options.duration,durations.min()!)
  let time=CMTime(seconds:seconds,preferredTimescale:60000),range=CMTimeRange(start:.zero,duration:time)
@@ -99,16 +116,30 @@ enum LiveCollage {
  break
  }
  }
- let video=AVMutableVideoComposition();video.renderSize=geometry.size;video.frameDuration=CMTime(value:1,timescale:Int32(options.fps))
- video.sourceTrackIDForFrameTiming=kCMPersistentTrackID_Invalid
- video.colorPrimaries=AVVideoColorPrimaries_ITU_R_709_2;video.colorTransferFunction=AVVideoTransferFunction_ITU_R_709_2;video.colorYCbCrMatrix=AVVideoYCbCrMatrix_ITU_R_709_2
- let instruction=AVMutableVideoCompositionInstruction();instruction.timeRange=range;instruction.layerInstructions=layers;video.instructions=[instruction]
+ func makeVideoComposition(profile: Transcode.ColorProfile) -> AVMutableVideoComposition {
+  let video=AVMutableVideoComposition();video.renderSize=geometry.size;video.frameDuration=CMTime(value:1,timescale:Int32(options.fps))
+  video.sourceTrackIDForFrameTiming=kCMPersistentTrackID_Invalid
+  video.colorPrimaries=profile.primaries;video.colorTransferFunction=profile.transfer;video.colorYCbCrMatrix=profile.matrix
+  let instruction=AVMutableVideoCompositionInstruction();instruction.timeRange=range;instruction.layerInstructions=layers;video.instructions=[instruction]
+  return video
+ }
  let movie=directory.appendingPathComponent("Composition.mov")
- guard let export=AVAssetExportSession(asset:composition,presetName:max(geometry.size.width,geometry.size.height)>3840 ? AVAssetExportPresetHEVC7680x4320 : AVAssetExportPresetHEVCHighestQuality) else {throw EngineError.cannotWrite(L("无法创建拼图任务"))}
- export.outputURL=movie;export.outputFileType = .mov;export.videoComposition=video;export.timeRange=range
- await withTaskCancellationHandler(operation:{await export.export()},onCancel:{export.cancelExport()})
- try Task.checkCancellation()
- guard export.status == .completed else {throw EngineError.cannotWrite(export.error?.localizedDescription ?? L("拼图生成失败"))}
+ let preset = max(geometry.size.width,geometry.size.height)>3840 ? AVAssetExportPresetHEVC7680x4320 : AVAssetExportPresetHEVCHighestQuality
+ var activeProfile = preferredProfile
+ for attempt in 0..<2 {
+  try Task.checkCancellation()
+  try? FileManager.default.removeItem(at: movie)
+  guard let export=AVAssetExportSession(asset:composition,presetName:preset) else {throw EngineError.cannotWrite(L("无法创建拼图任务"))}
+  export.outputURL=movie;export.outputFileType = .mov;export.videoComposition=makeVideoComposition(profile: activeProfile);export.timeRange=range
+  await withTaskCancellationHandler(operation:{await export.export()},onCancel:{export.cancelExport()})
+  try Task.checkCancellation()
+  if export.status == .completed { break }
+  if activeProfile.isHDR && attempt == 0 {
+   activeProfile = .sdr709
+   continue
+  }
+  throw EngineError.cannotWrite(export.error?.localizedDescription ?? L("拼图生成失败"))
+ }
  let out=AVURLAsset(url:movie)
  guard let track=try await out.loadTracks(withMediaType:.video).first else {throw EngineError.noVideoTrack}
  let outSize=try await track.load(.naturalSize),rate=try await track.load(.nominalFrameRate),duration=try await out.load(.duration).seconds

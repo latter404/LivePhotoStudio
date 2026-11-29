@@ -52,7 +52,7 @@ struct EditorInspector: View {
                     sourceSize: model.orientedDisplaySize, enabled: !model.busy && model.url != nil,
                     language: AppPreferences.shared.language.rawValue)
                     .frame(width: 108, height: controlHeight)
-                    .help(L("裁切会重新生成视频；HDR 素材会转换为普通动态范围。"))
+                    .help(L("裁切会重新生成视频；HEVC 自动保留完整 HDR（含封面）。"))
                 Button { model.cropEditing.toggle() } label: {
                     Image(systemName: model.cropEditing ? "checkmark" : "crop")
                         .font(.system(size: 14))
@@ -98,7 +98,7 @@ struct EditorInspector: View {
             .help(L("默认输出不超过 3 秒。拖动时间轴选区两端可自定时长；自定后切换速度会保留原视频选区。"))
             if model.speed != 1 {
                 if !model.gifMode {
-                    Text(L(model.sourceIsHDR && (!model.custom || model.hevc) && model.activeWatermark == nil
+                    Text(L(model.sourceIsHDR && (!model.custom || model.hevc)
                            ? "变速会高质量重新编码；HEVC 自动保留 HDR，声音保持音调。"
                            : "变速会高质量重新编码；HDR 转为 SDR，声音保持音调。"))
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -153,7 +153,7 @@ struct EditorInspector: View {
                         Text(L("自定义")).tag(true)
                     }
                     .pickerStyle(.segmented).labelsHidden().frame(maxWidth: .infinity, alignment: .trailing).frame(height: controlHeight)
-                    .help(L("默认保留原视频。添加水印、裁切或修改参数时会重新生成视频；HDR 素材会转换为普通动态范围。"))
+                    .help(L("默认保留原视频。添加水印、裁切或修改参数时会重新生成视频；HEVC 自动保留完整 HDR（含封面）。"))
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if model.custom {
@@ -207,7 +207,7 @@ struct EditorInspector: View {
                 Spacer()
                 Toggle(L("水印"), isOn: $model.watermarkEnabled)
                     .labelsHidden().toggleStyle(.switch).tint(.accentColor).controlSize(.mini)
-                    .help(L("添加水印会重新生成视频；HDR 素材会转换为普通动态范围。"))
+                    .help(L("添加水印会重新生成视频；HEVC 自动保留完整 HDR（含封面）。"))
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -251,7 +251,7 @@ struct EditorInspector: View {
                     range: 2...10, decimals: 1, accessibility: "水印大小百分比")
                 watermarkSlider("透明度", symbol: "circle.lefthalf.filled", value: $model.watermarkOpacityPercent,
                     range: 15...100, decimals: 0, accessibility: "水印透明度百分比")
-                Text(L("添加水印会重新生成视频，无法保证完全无损。HDR 素材会转换为普通动态范围。"))
+                Text(L("添加水印会重新生成视频；HEVC 自动保留 HDR，H.264 与 GIF 输出为 SDR。"))
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }

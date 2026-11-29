@@ -163,10 +163,10 @@ enum LivePhotoEngine {
         }
         let assetID = UUID().uuidString.uppercased()
 
-        // still first (from the source, frame-accurate, full resolution)
+        // still first (from the source, frame-accurate, full resolution; HDR Gain Map when source is HDR)
         // progress emits string KEYS; the UI localizes them (see Localizer)
         progress?("prog_still")
-        try await extractStill(asset: asset, at: stillTimeAbs, to: imageURL,
+        try await extractStill(asset: asset, videoTrack: videoTrack, at: stillTimeAbs, to: imageURL,
                                heic: settings.useHEIC, assetID: assetID)
 
         let videoCompatible = await isVideoPassthroughCompatible(videoTrack)
@@ -213,8 +213,13 @@ enum LivePhotoEngine {
     // MARK: still extraction
 
     private static func extractStill(
-        asset: AVAsset, at time: Double, to url: URL, heic: Bool, assetID: String
+        asset: AVAsset, videoTrack: AVAssetTrack, at time: Double, to url: URL, heic: Bool, assetID: String
     ) async throws {
+        if let extractedHDR = try? await HDRStillExtractor.extractHDRStill(
+            asset: asset, videoTrack: videoTrack, at: time, to: url, heic: heic, assetID: assetID
+        ), extractedHDR {
+            return
+        }
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
         generator.requestedTimeToleranceBefore = .zero

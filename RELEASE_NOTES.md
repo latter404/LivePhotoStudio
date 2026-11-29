@@ -2,6 +2,21 @@
 
 本文件按版本记录各公开版本的主要更新内容与安装说明。对应版本的安装包与 `SHA256SUMS.txt` 均可在 [GitHub Releases](https://github.com/latter404/LivePhotoStudio/releases) 下载。
 
+## 1.8.1
+
+### 更新内容
+
+- **全链路 HDR 实况封面（HDR Gain Map）**：对 HLG / PQ HDR 源视频，抽取实况封面帧时自动走 10-bit Core Image 管线，在 macOS 15+ 上为 `.JPG` 与 `.HEIC` 封面嵌入 ISO / Apple HDR Gain Map 增益图（macOS 14 上 `.HEIC` 输出 10-bit HDR 封面），同时完整保留实况配对元数据与旋转方向，消除静态封面与动态播放之间的亮度割裂。
+- **含水印 HDR 视频转码**：解除水印合成对 HDR 的限制，在 BT.2020 HLG/PQ 10-bit 管线下以 sRGB 精准叠印文字与图片水印，保留真实高光动态范围（H.264 与 GIF 仍按标准 SDR 输出）。
+- **HDR 实况拼图**：当拼图素材包含 HDR 实况时，HEVC 拼图自动以 10-bit HLG/PQ HDR 合成并同步生成 HDR Gain Map 拼图封面（异常时自动回退 SDR）。
+- **界面提示同步**：更新裁切、水印、自定义画质与实况拼图的帮助提示文案，与全链路 HDR 行为保持一致。
+
+### 下载与安装
+
+- 从 [v1.8.1 Release](https://github.com/latter404/LivePhotoStudio/releases/tag/v1.8.1) 下载 `LivePhotoStudio-1.8.1-macOS.zip`，解压后将「实况工坊.app」拖入「应用程序」。
+- 支持 macOS 14+、Apple 芯片与 Intel，运行无需 FFmpeg、Python、Homebrew 或 Xcode。
+- 当前包为 ad-hoc 签名；首次打开如遇系统拦截，请在「系统设置 → 隐私与安全性」点击「仍要打开」，或执行 `xattr -dr com.apple.quarantine /Applications/实况工坊.app`。
+
 ## 1.8.0
 
 ### 更新内容

@@ -28,7 +28,7 @@ LivePhoto Studio is a native macOS app for turning video clips into Live Photos 
 - **Three-second default and custom duration:** Output defaults to at most three seconds; drag either selection edge for a custom duration.
 - **Speed and GIF optimization:** Choose `0.25×`, `0.5×`, `1×`, `1.5×`, `2×`, or `4×` speed. GIF export shows a size estimate beforehand and uses sequential decoding with inter-frame dirty-rect compression.
 - **Crop, rotate, watermark, and mute:** Common landscape/portrait aspect ratios, freeform crop, 90° left/right rotation without black borders, text or image watermarks (resizable, adjustable opacity, draggable), and one-click mute.
-- **Passthrough, HDR, and HEIC covers:** Copies encoded video without re-encoding when no visual edit is needed. Custom output supports 480p–8K, 24/25/30/50/60 fps, H.264/HEVC, automatic 10-bit HLG/PQ HDR preservation for watermark-free HEVC transcodes, and optional JPEG or HEIC covers.
+- **Full-chain HDR and HEIC covers:** Copies encoded video without re-encoding when no visual edit is needed. Custom output supports 480p–8K, 24/25/30/50/60 fps, and H.264/HEVC. For HLG/PQ HDR sources, HEVC paths (including crop, speed, watermarks, and Live Photo collages) preserve 10-bit HDR video and embed an HDR Gain Map in both `.JPG` and `.HEIC` covers.
 - **Continuous creation and batch delivery:** Process multiple clips, filter by type (All / Live / GIF) in **Processed**, and batch export, add to Photos, AirDrop, reveal in Finder, or manage local storage.
 - **Live Photo collage:** Combine 2–9 Live Photos with a vertical default layout for distinct clips, drag-to-reorder tiles, per-tile audio selection or full mute, and full Live Photo pairing (generated collages are excluded from being nested into new collages).
 - **Mac integration:** Drag and drop, a top-level Finder context-menu action, keyboard shortcuts (`Space` play/pause, `←/→` nudge cover, `⌘[` / `⌘]` rotate, `⌘E` export, `⌘O` open), first-use guide, English/Simplified Chinese UI, and light/dark appearance.
@@ -59,7 +59,7 @@ Exported files are written directly into the chosen folder without per-item subf
 ## Quality, privacy, and output notes
 
 - **Passthrough vs. re-encoding:** When there is no crop, watermark, speed change, or custom output override, compatible source video is copied without re-encoding. A 90° rotation alone uses orientation metadata and adds no black borders.
-- **HDR support:** Watermark-free HEVC transcoding automatically detects and preserves 10-bit HLG/PQ HDR (falling back to SDR if unsupported). Watermarks, H.264 output, and Live Photo collages output SDR.
+- **HDR support:** For HLG/PQ HDR sources, passthrough and HEVC re-encoding (including crop, speed, watermarks, and Live Photo collages) preserve 10-bit HDR video and write an HDR Gain Map into `.JPG` and `.HEIC` covers on macOS 15+ (10-bit HDR `.HEIC` on macOS 14). H.264 and GIF exports output SDR.
 - **GIF notes:** GIFs are limited to 256 colors with no audio. High-resolution original-size GIFs can be large; use **Custom** to lower resolution or frame rate when needed.
 - **Live Photo pairing:** A Live Photo pairs a still image (`JPG`/`HEIC`) with a `MOV` clip. Keep both files together; standard file viewers may not display a `LIVE` badge.
 - **Local privacy:** All decoding, transcoding, and packaging stay local with no network upload. Outputs leave the app only when you explicitly choose **Add to Photos**, **AirDrop**, or **Export**.

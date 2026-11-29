@@ -51,8 +51,8 @@ enum Transcode {
  guard let originalTrack=try await original.loadTracks(withMediaType:.video).first else { throw EngineError.noVideoTrack }
  let sourceFPS=try await originalTrack.load(.nominalFrameRate)
  let sourceProfile = await detectColorProfile(for: originalTrack)
- // Preserve HDR (10-bit HLG/PQ) when exporting HEVC without SDR-only Core Image raster watermark.
- let activeProfile = (preserveHDR && hevc && watermark == nil && sourceProfile.isHDR) ? sourceProfile : .sdr709
+ // Preserve HDR (10-bit HLG/PQ) whenever exporting HEVC from an HDR source (including watermarks and crops).
+ let activeProfile = (preserveHDR && hevc && sourceProfile.isHDR) ? sourceProfile : .sdr709
  let asset = speed == 1 ? original : try await MediaTiming.retimed(original,start:start,end:selectedEnd,speed:speed)
  let end = speed == 1 ? selectedEnd : (selectedEnd-start)/speed
  let start = speed == 1 ? start : 0

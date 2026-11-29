@@ -55,7 +55,8 @@ struct Watermark: Sendable, Equatable {
  let available=max(1,size.width-margin*2)
  if measured.width+fontSize*0.3 > available { fontSize *= available/(measured.width+fontSize*0.3);attrs=attributes(fontSize);measured=(text as NSString).size(withAttributes:attrs) }
  let pad=max(2,fontSize*0.15),w=ceil(measured.width+pad*2),h=ceil(measured.height+pad*2)
- guard let context=CGContext(data:nil,width:Int(w),height:Int(h),bitsPerComponent:8,bytesPerRow:0,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+ let stampSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+ guard let context=CGContext(data:nil,width:Int(w),height:Int(h),bitsPerComponent:8,bytesPerRow:0,space:stampSpace,bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
  NSGraphicsContext.saveGraphicsState();NSGraphicsContext.current=NSGraphicsContext(cgContext:context,flipped:false)
  (text as NSString).draw(at:NSPoint(x:pad,y:pad),withAttributes:attrs)
  NSGraphicsContext.restoreGraphicsState()

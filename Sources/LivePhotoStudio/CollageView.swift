@@ -141,7 +141,7 @@ struct CollageView:View {
       }
       .buttonStyle(.borderedProminent).controlSize(.large).buttonBorderShape(.capsule)
       .disabled(model.busy || geometry==nil)
-      .help(L("拼图会高质量重新编码为 SDR。原实况保留，生成后仅选中新拼图。"))
+      .help(L("拼图会高质量重新编码；包含 HDR 素材时自动保留完整 HDR（含封面）。原实况保留，生成后仅选中新拼图。"))
       .keyboardShortcut(.defaultAction).contextGuideTarget(.collageGenerate)
      }.frame(maxWidth:.infinity)
     }.frame(width:280,height:350,alignment:.bottom).disabled(model.busy)
