@@ -36,6 +36,7 @@ struct ConversionSettings {
     var trimEnd: Double = 0          // 0 = until end (filled in from duration)
     var frameTime: Double? = nil     // relative to trimStart; nil = clip midpoint
     var useHEIC: Bool = false
+    var customCoverURL: URL? = nil
     var exactTrim: Bool = false      // re-encode once for frame-accurate cuts
     var dropAudio: Bool = false      // mute: omit the audio track entirely
 }
@@ -163,11 +164,15 @@ enum LivePhotoEngine {
         }
         let assetID = UUID().uuidString.uppercased()
 
-        // still first (from the source, frame-accurate, full resolution; HDR Gain Map when source is HDR)
+        // still first (custom external image if provided; otherwise frame-accurate from source with HDR Gain Map)
         // progress emits string KEYS; the UI localizes them (see Localizer)
         progress?("prog_still")
-        try await extractStill(asset: asset, videoTrack: videoTrack, at: stillTimeAbs, to: imageURL,
-                               heic: settings.useHEIC, assetID: assetID)
+        if let customCoverURL = settings.customCoverURL {
+            try CustomCoverStill.write(from: customCoverURL, to: imageURL, heic: settings.useHEIC, assetID: assetID)
+        } else {
+            try await extractStill(asset: asset, videoTrack: videoTrack, at: stillTimeAbs, to: imageURL,
+                                   heic: settings.useHEIC, assetID: assetID)
+        }
 
         let videoCompatible = await isVideoPassthroughCompatible(videoTrack)
         let videoWasCopied: Bool

@@ -34,17 +34,9 @@ struct CollageView:View {
    HStack {
     Label(L("实况拼图"),systemImage:"photo.stack").font(.title2.weight(.semibold))
     Spacer()
-    Button {
+    SheetCloseButton(label: model.busy ? "取消" : "关闭") {
      if model.busy { task?.cancel() } else { dismiss() }
-    } label: {
-     Image(systemName:"xmark")
-      .font(.system(size:13,weight:.semibold))
-      .frame(width:28,height:28)
     }
-     .buttonStyle(.plain).contentShape(Rectangle())
-     .accessibilityLabel(L(model.busy ? "取消" : "关闭"))
-     .help(L(model.busy ? "取消" : "关闭"))
-     .keyboardShortcut(.cancelAction)
    }
    HStack(alignment:.top,spacing:24) {
     VStack(alignment:.leading,spacing:10) {
@@ -109,7 +101,7 @@ struct CollageView:View {
      Spacer(minLength:0)
      if !error.isEmpty {Text(error).font(.caption).foregroundStyle(.red).lineLimit(2).frame(maxWidth:.infinity,alignment:.leading)}
      if model.busy {HStack(spacing:6) {ProgressView().controlSize(.small);Text(L("正在生成实况拼图…")).font(.caption).lineLimit(1)}}
-     HStack(spacing:10) {
+     HStack(spacing:UIStyle.ActionBar.buttonSpacing) {
       Button {
        guard !model.busy, geometry != nil else { return }
        task=Task {
@@ -124,7 +116,7 @@ struct CollageView:View {
        }
       } label: {
        Label(L("隔空投送"),systemImage:"antenna.radiowaves.left.and.right")
-        .frame(maxWidth:.infinity).frame(height:32)
+        .frame(maxWidth:.infinity).frame(height:UIStyle.ActionBar.capsuleHeight)
       }
       .buttonStyle(.bordered).controlSize(.large).buttonBorderShape(.capsule)
       .disabled(model.busy || geometry==nil)
@@ -137,7 +129,7 @@ struct CollageView:View {
        }
       } label: {
        Label(L("生成拼图"),systemImage:"square.grid.2x2")
-        .frame(maxWidth:.infinity).frame(height:32)
+        .frame(maxWidth:.infinity).frame(height:UIStyle.ActionBar.capsuleHeight)
       }
       .buttonStyle(.borderedProminent).controlSize(.large).buttonBorderShape(.capsule)
       .disabled(model.busy || geometry==nil)

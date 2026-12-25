@@ -105,12 +105,18 @@ import Observation
  var fps = 0
  var hevc = true
  var useHEIC = false
+ var customCoverURL: URL? = nil
+ var customCoverImage: NSImage? = nil
+ var previewingCustomCover = false
+ var hasCustomCover: Bool { customCoverURL != nil }
  var mute = false
  var busy = false
  var canCancel = false
  @ObservationIgnored var activeTask: Task<Void, Never>?
  var status = "所有处理都在本机完成"
  var statusIsError = false
+ var successToast: (message: String, revealURLs: [URL])? = nil
+ @ObservationIgnored private var toastTask: Task<Void, Never>?
  var info = ""
  var thumbnails: [NSImage] = []
  var thumbnailStart=0.0
@@ -149,9 +155,51 @@ import Observation
   task.cancel()
  }
 
+ func showSuccessToast(_ message: String, revealURLs: [URL] = []) {
+  toastTask?.cancel()
+  successToast = (message, revealURLs)
+  toastTask = Task { [weak self] in
+   try? await Task.sleep(nanoseconds: 2_800_000_000)
+   guard !Task.isCancelled else { return }
+   self?.successToast = nil
+  }
+ }
+
+ func chooseCustomCover() {
+  guard !busy else { return }
+  Task { @MainActor in
+   guard let chosen = await FilePanels.selectCoverImage() else { return }
+   setCustomCover(chosen)
+  }
+ }
+
+ func setCustomCover(_ url: URL) {
+  let normalized = url.standardizedFileURL
+  guard FileManager.default.isReadableFile(atPath: normalized.path),
+        let preview = CustomCoverStill.loadPreviewImage(from: normalized) else {
+   setStatus(L("无法读取自定义封面图片，请选择有效的 JPG、HEIC 或 PNG 图片"), isError: true)
+   return
+  }
+  customCoverURL = normalized
+  customCoverImage = preview
+  previewingCustomCover = false
+  invalidateCropResult()
+ }
+
+ func clearCustomCover() {
+  customCoverURL = nil
+  customCoverImage = nil
+  previewingCustomCover = false
+  invalidateCropResult()
+ }
+
  func validateWatermarkForExport() -> Bool {
   guard !(watermarkEnabled && watermark.imageMode && !watermark.imageAvailable) else {
    setStatus(L("图片水印文件不可用，请重新选择图片"), isError: true)
+   return false
+  }
+  if !gifMode, let coverURL = customCoverURL, !FileManager.default.isReadableFile(atPath: coverURL.path) {
+   setStatus(L("自定义封面图片不可用，请重新选择图片"), isError: true)
    return false
   }
   return true
@@ -159,7 +207,7 @@ import Observation
 
  func currentPreparation()->LivePreparation? {
   guard let url else { return nil }
-  return LivePreparation(input:url,start:start,length:length,cover:cover,custom:custom,edge:edge,fps:fps,hevc:hevc,mute:mute,turns:quarterTurns,watermark:activeWatermark,crop:activeCrop,speed:speed,useHEIC:useHEIC)
+  return LivePreparation(input:url,start:start,length:length,cover:cover,custom:custom,edge:edge,fps:fps,hevc:hevc,mute:mute,turns:quarterTurns,watermark:activeWatermark,crop:activeCrop,speed:speed,useHEIC:useHEIC,customCoverURL:gifMode ? nil : customCoverURL)
  }
 
  var timelineSpan = 0.0
@@ -205,7 +253,7 @@ import Observation
     let profile = await Transcode.detectColorProfile(for: t)
     guard Self.validDisplaySize(size) else { throw EngineError.cannotRead("视频尺寸或方向信息无效。") }
     sourceDisplaySize = size; sourceFPS = rate > 0 && rate.isFinite ? Double(rate) : 30; sourceIsHDR = profile.isHDR
-    quarterTurns = 0; speed = 1; durationWasCustomized = false; lastGIFSize = nil; cropPreset = .original; cropRegion = .full; cropEditing=false; url = u; duration = d; timelineSpan = d > 10 ? 10 : 0; visibleStart = 0; start = 0; length = min(3, d); cover = length / 2; result = nil; gifResult = nil
+    quarterTurns = 0; speed = 1; durationWasCustomized = false; lastGIFSize = nil; cropPreset = .original; cropRegion = .full; cropEditing=false; customCoverURL = nil; customCoverImage = nil; previewingCustomCover = false; url = u; duration = d; timelineSpan = d > 10 ? 10 : 0; visibleStart = 0; start = 0; length = min(3, d); cover = length / 2; result = nil; gifResult = nil
     player.replaceCurrentItem(with: AVPlayerItem(asset: a)); seek(immediate: true)
     let hdrTag = profile.isHDR ? " · HDR" : ""
     info = "\(Int(size.width)) × \(Int(size.height)) · \(String(format: "%.2f", rate)) fps\(hdrTag) · \(String(format: "%.1f", d)) 秒"
@@ -395,8 +443,10 @@ import Observation
     let r=try await recipe.generate(in:dir)
     try Task.checkCancellation()
     ExportDiagnostics.record("live.publish")
-    result=try ExportFiles.publish(r,into:root,name:name)
+    let published = try ExportFiles.publish(r,into:root,name:name)
+    result=published
     setStatus("已导出 · \(String(format:"%.2f",r.clipDuration)) 秒 · "+(r.videoWasCopied ? "视频未经重新编码" : "已按设置重新编码"))
+    showSuccessToast(L("已导出实况照片"), revealURLs: [published.imageURL, published.movURL])
     ExportDiagnostics.record("live.completed")
    } catch is CancellationError {
     setStatus("已取消导出")
@@ -424,7 +474,7 @@ import Observation
       Task { @MainActor in self.setStatus("正在生成 GIF · \(done)/\(total) 帧") }
      }
     }
-    gifResult=target;setStatus("GIF 已导出 · \(String(format:"%.2f",duration/playbackSpeed)) 秒");ExportDiagnostics.record("gif.completed")
+    gifResult=target;setStatus("GIF 已导出 · \(String(format:"%.2f",duration/playbackSpeed)) 秒");showSuccessToast(L("GIF 已导出"), revealURLs: [target]);ExportDiagnostics.record("gif.completed")
    } catch is CancellationError {
     setStatus("已取消导出")
    } catch {
@@ -477,6 +527,7 @@ import Observation
      request.addResource(with:.pairedVideo,fileURL:pair.movURL,options:nil)
     }
     setStatus("当前选区已添加到「照片」")
+    showSuccessToast(L("已添加到「照片」"))
    } catch is CancellationError {
     setStatus("已取消导出")
    } catch {
@@ -661,8 +712,14 @@ struct ContentView: View {
   VStack(spacing:12) {
    CropVideoCanvas(model:model).frame(maxWidth:.infinity,maxHeight:.infinity).background(.black).clipShape(RoundedRectangle(cornerRadius:10))
 
-   HStack(spacing:10) {
+   HStack(spacing:8) {
     Text(model.url?.lastPathComponent ?? "").font(.caption.weight(.semibold)).lineLimit(1).truncationMode(.middle).help(model.url?.lastPathComponent ?? "")
+    Button(L("更换")) { model.choose() }
+     .buttonStyle(.bordered)
+     .controlSize(.mini)
+     .disabled(model.busy)
+     .accessibilityLabel(L("更换视频"))
+     .help(L("更换视频 (⌘O)"))
     Spacer(minLength:0)
     Text(L(model.info)).font(.caption).foregroundStyle(.secondary).lineLimit(1).fixedSize()
    }
@@ -699,18 +756,33 @@ struct Timeline: View {
  @State private var leftTrimOrigin: Double?
  @State private var rightTrimStartLength: Double?
  @State private var coverDragStart: Double?
+ private enum DragIndicator {
+  case left(Double), right(Double), move(Double), cover(Double)
+  var seconds: Double {
+   switch self {
+   case .left(let t), .right(let t), .move(let t), .cover(let t): return t
+   }
+  }
+ }
+ @State private var activeDrag: DragIndicator?
  var body: some View {
   GeometryReader { g in
    let w=g.size.width, span=model.visibleDuration, origin=model.visibleStart
    let x=w*(model.start-origin)/span, selectedWidth=w*model.length/span
+   let coverDisabled = model.hasCustomCover && !model.gifMode
    VStack(spacing:8) {
     ZStack(alignment:.leading) {
      HStack(spacing:0) { ForEach(Array(model.thumbnails.enumerated()),id:\.offset) { _,img in Image(nsImage:img).resizable().scaledToFill().frame(width:w*model.thumbnailSpan/span/CGFloat(max(1,model.thumbnails.count)),height:54).clipped() } }.frame(width:w*model.thumbnailSpan/span,alignment:.leading).offset(x:w*(model.thumbnailStart-origin)/span).frame(width:w,height:54,alignment:.leading).clipped()
      Color.black.opacity(0.35).frame(width:w,height:54).allowsHitTesting(false)
      RoundedRectangle(cornerRadius:5).fill(Color.accentColor.opacity(0.14)).overlay(RoundedRectangle(cornerRadius:5).stroke(Color.accentColor,lineWidth:3)).frame(width:max(3,selectedWidth),height:58).offset(x:x)
-      .gesture(DragGesture().onChanged { v in if moveDragStart==nil { moveDragStart=model.start }; model.start=min(max(0,(moveDragStart ?? 0)+v.translation.width/w*span),model.duration-model.length); model.seek() }.onEnded { _ in moveDragStart=nil;model.centerTimeline() })
-     handle.frame(width:10,height:58).offset(x:x-5).gesture(DragGesture().onChanged { v in if leftTrimOrigin==nil { leftTrimOrigin=model.start }; model.trimStart(to:(leftTrimOrigin ?? 0)+v.translation.width/w*span) }.onEnded { _ in leftTrimOrigin=nil })
-     handle.frame(width:10,height:58).offset(x:x+selectedWidth-5).gesture(DragGesture().onChanged { v in if rightTrimStartLength==nil { rightTrimStartLength=model.length }; model.trimEnd(to:model.start+(rightTrimStartLength ?? 0)+v.translation.width/w*span) }.onEnded { _ in rightTrimStartLength=nil })
+      .hoverCursor(.openHand, enabled: !model.busy)
+      .gesture(DragGesture().onChanged { v in if moveDragStart==nil { moveDragStart=model.start }; model.start=min(max(0,(moveDragStart ?? 0)+v.translation.width/w*span),model.duration-model.length); activeDrag = .move(model.start); model.seek() }.onEnded { _ in moveDragStart=nil; activeDrag=nil; model.centerTimeline() })
+     handle.frame(width:10,height:58).offset(x:x-5)
+      .hoverCursor(.resizeLeftRight, enabled: !model.busy)
+      .gesture(DragGesture().onChanged { v in if leftTrimOrigin==nil { leftTrimOrigin=model.start }; model.trimStart(to:(leftTrimOrigin ?? 0)+v.translation.width/w*span); activeDrag = .left(model.start) }.onEnded { _ in leftTrimOrigin=nil; activeDrag=nil })
+     handle.frame(width:10,height:58).offset(x:x+selectedWidth-5)
+      .hoverCursor(.resizeLeftRight, enabled: !model.busy)
+      .gesture(DragGesture().onChanged { v in if rightTrimStartLength==nil { rightTrimStartLength=model.length }; model.trimEnd(to:model.start+(rightTrimStartLength ?? 0)+v.translation.width/w*span); activeDrag = .right(model.start+model.length) }.onEnded { _ in rightTrimStartLength=nil; activeDrag=nil })
      if let playhead = model.playheadTime, playhead.isFinite {
       Rectangle()
        .fill(Color.yellow)
@@ -720,8 +792,25 @@ struct Timeline: View {
        .allowsHitTesting(false)
      }
      Rectangle().fill(.white).frame(width:3,height:64).overlay(Image(systemName:"diamond.fill").font(.system(size:9)).foregroundStyle(.white).offset(y:-29)).frame(width:14).contentShape(Rectangle()).offset(x:w*(model.start+model.cover-origin)/span-7)
-      .gesture(DragGesture().onChanged { v in if coverDragStart==nil { coverDragStart=model.cover };model.cover=min(max(0,(coverDragStart ?? 0)+v.translation.width/w*span),max(0,model.length-1.0/60000));model.seek() }.onEnded { _ in coverDragStart=nil })
+      .opacity(coverDisabled ? 0.28 : 1)
+      .help(L(coverDisabled ? "已启用外部封面图片" : "拖动调整实况封面帧"))
+      .hoverCursor(.openHand, enabled: !model.busy && !coverDisabled)
+      .gesture(DragGesture().onChanged { v in guard !coverDisabled else { return }; if coverDragStart==nil { coverDragStart=model.cover };model.cover=min(max(0,(coverDragStart ?? 0)+v.translation.width/w*span),max(0,model.length-1.0/60000)); activeDrag = .cover(model.start+model.cover); model.seek() }.onEnded { _ in coverDragStart=nil; activeDrag=nil })
     }.frame(width:w,height:64).clipped()
+    .overlay(alignment:.topLeading) {
+     if let drag = activeDrag {
+      let anchorX = min(max(32, w * (drag.seconds - origin) / span), max(32, w - 32))
+      Text(String(format: "%.2f s", drag.seconds))
+       .font(.caption2.weight(.semibold).monospacedDigit())
+       .foregroundStyle(.white)
+       .padding(.horizontal, 7)
+       .padding(.vertical, 3)
+       .background(.black.opacity(0.78), in: Capsule())
+       .overlay(Capsule().stroke(Color.white.opacity(0.16), lineWidth: 0.5))
+       .offset(x: anchorX - 28, y: -26)
+       .allowsHitTesting(false)
+     }
+    }
     if model.visibleDuration < model.duration {
      TimelineNavigator(model:model).frame(height:20).disabled(model.busy)
     }

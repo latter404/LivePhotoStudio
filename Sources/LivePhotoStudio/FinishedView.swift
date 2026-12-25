@@ -6,7 +6,7 @@ import ImageIO
 struct FinishedActions:View {
  @Bindable var model:Model
  var body:some View {
-  VStack(spacing:6) {
+  VStack(spacing:UIStyle.ActionBar.primaryRowSpacing) {
    statusBanner
    Button { model.processCurrent() } label: {
     HStack(spacing:8) {
@@ -15,24 +15,24 @@ struct FinishedActions:View {
      Text(L(model.busy ? "处理中…" : "处理"))
     }
     .font(.headline)
-    .frame(maxWidth:.infinity,minHeight:32)
-   }.buttonStyle(.borderedProminent).controlSize(.large)
+    .frame(maxWidth:.infinity,minHeight:UIStyle.ActionBar.capsuleHeight)
+   }.buttonStyle(.borderedProminent).controlSize(.large).buttonBorderShape(.capsule)
    .disabled(model.url == nil || model.busy || !model.finishedLoaded)
    .guideTarget(.process)
-   HStack(spacing:10) {
+   HStack(spacing:UIStyle.ActionBar.buttonSpacing) {
     Button { model.savePhotos() } label: {
-     Label(L("添加到照片"),systemImage:"photo.on.rectangle").frame(maxWidth:.infinity).frame(height:30)
+     Label(L("添加到照片"),systemImage:"photo.on.rectangle").frame(maxWidth:.infinity).frame(height:UIStyle.ActionBar.capsuleHeight)
     }.buttonStyle(.bordered).controlSize(.large).buttonBorderShape(.capsule).disabled(model.url == nil || model.busy)
     Button { model.sendAirDrop() } label: {
-     Label(L("隔空投送"),systemImage:"antenna.radiowaves.left.and.right").frame(maxWidth:.infinity).frame(height:30)
+     Label(L("隔空投送"),systemImage:"antenna.radiowaves.left.and.right").frame(maxWidth:.infinity).frame(height:UIStyle.ActionBar.capsuleHeight)
     }.buttonStyle(.bordered).controlSize(.large).buttonBorderShape(.capsule).disabled(model.url == nil || model.busy)
    }.guideTarget(.delivery)
-   HStack(spacing:10) {
-    Button { model.export() } label: { Label(L("导出"),systemImage:"folder").frame(maxWidth:.infinity).frame(height:30) }
-     .buttonStyle(.bordered).controlSize(.large).disabled(model.url == nil || model.busy)
+   HStack(spacing:UIStyle.ActionBar.buttonSpacing) {
+    Button { model.export() } label: { Label(L("导出"),systemImage:"folder").frame(maxWidth:.infinity).frame(height:UIStyle.ActionBar.capsuleHeight) }
+     .buttonStyle(.bordered).controlSize(.large).buttonBorderShape(.capsule).disabled(model.url == nil || model.busy)
     Button { model.seek(immediate: true);model.showFinished=true } label: {
-     Label(L("已处理"),systemImage:"square.stack").frame(maxWidth:.infinity).frame(height:30)
-    }.buttonStyle(.bordered).controlSize(.large).disabled(model.busy).guideTarget(.collection)
+     Label(L("已处理"),systemImage:"square.stack").frame(maxWidth:.infinity).frame(height:UIStyle.ActionBar.capsuleHeight)
+    }.buttonStyle(.bordered).controlSize(.large).buttonBorderShape(.capsule).disabled(model.busy).guideTarget(.collection)
      .overlay(alignment:.topTrailing) {
       if model.sessionProcessedCount > 0 {
        Text("\(model.sessionProcessedCount)").font(.system(size:11,weight:.semibold,design:.rounded)).foregroundStyle(.white)
@@ -73,6 +73,29 @@ struct FinishedActions:View {
    } else {
     Color.clear.frame(height:0)
    }
+  } else if let toast = model.successToast {
+   HStack(spacing:8) {
+    Image(systemName:"checkmark.circle.fill")
+     .foregroundStyle(.green)
+    Text(toast.message)
+     .font(.subheadline.weight(.medium))
+     .foregroundStyle(.primary)
+     .lineLimit(1)
+     .frame(maxWidth:.infinity,alignment:.leading)
+    if !toast.revealURLs.isEmpty {
+     Button(L("在访达中显示")) {
+      NSWorkspace.shared.activateFileViewerSelecting(toast.revealURLs)
+     }
+     .buttonStyle(.plain)
+     .font(.subheadline.weight(.medium))
+     .foregroundStyle(Color.accentColor)
+    }
+   }
+   .padding(.horizontal,12)
+   .frame(maxWidth:.infinity,minHeight:34,maxHeight:34)
+   .background(Color.green.opacity(0.14),in:RoundedRectangle(cornerRadius:8))
+   .overlay(RoundedRectangle(cornerRadius:8).stroke(Color.green.opacity(0.28),lineWidth:0.5))
+   .transition(.opacity.combined(with:.move(edge:.bottom)))
   } else {
    let visible = !model.status.isEmpty && !["所有处理","拖动蓝色","已旋转","方向已","已恢复","已取消","已完成处理","已导出","GIF 已导出","当前选区已添加","GIF 已添加","隔空投送窗口已关闭"].contains(where:{model.status.hasPrefix($0)})
    let error = Self.isErrorStatus(model.status, flagged: model.statusIsError)
@@ -102,15 +125,20 @@ struct FinishedActions:View {
 struct FinishedDelivery:View {
  @Bindable var model:Model
  var body:some View {
-  HStack(spacing:10) {
+  HStack(spacing:UIStyle.ActionBar.buttonSpacing) {
    Button { model.saveFinishedPhotos() } label: {
-    Label(L("添加到照片"),systemImage:"photo.on.rectangle").frame(maxWidth:.infinity).frame(height:32)
+    Label(L("添加到照片"),systemImage:"photo.on.rectangle")
+     .lineLimit(1)
+     .frame(maxWidth:.infinity,minHeight:UIStyle.ActionBar.capsuleHeight,maxHeight:UIStyle.ActionBar.capsuleHeight)
    }.controlSize(.large).help(L("将所选处理结果添加到照片"))
+    .frame(width:UIStyle.ActionBar.finishedDeliveryWidth)
    Button { model.sendFinished() } label: {
-    Label(L("隔空投送"),systemImage:"antenna.radiowaves.left.and.right").frame(maxWidth:.infinity).frame(height:32)
+    Label(L("隔空投送"),systemImage:"antenna.radiowaves.left.and.right")
+     .lineLimit(1)
+     .frame(maxWidth:.infinity,minHeight:UIStyle.ActionBar.capsuleHeight,maxHeight:UIStyle.ActionBar.capsuleHeight)
    }.controlSize(.large).help(L("发送所选处理结果"))
+    .frame(width:UIStyle.ActionBar.finishedDeliveryWidth)
   }.buttonStyle(.bordered).buttonBorderShape(.capsule)
-  .frame(width:330)
   .disabled(model.busy || model.selectedFinished.isEmpty || model.selectedFinished.contains(where:{!$0.isAvailable}))
  }
 }
@@ -151,25 +179,22 @@ struct FinishedView:View {
   VStack(spacing:0) {
    HStack(spacing:12) {
     Label(L("已处理"),systemImage:"square.stack").font(.title2.weight(.semibold))
-    if hasMixedKinds {
-     Picker(L("筛选"), selection: $filter) {
-      ForEach(FinishedFilter.allCases) { option in
-       Text(option.title).tag(option)
-      }
-     }
-     .pickerStyle(.segmented)
-     .labelsHidden()
-     .frame(width: 170)
+    if !model.finishedSelection.isEmpty {
+     Text(UIStrings.isEnglish ? "\(model.finishedSelection.count) selected" : "已选 \(model.finishedSelection.count) 项")
+      .font(.subheadline.monospacedDigit())
+      .foregroundStyle(.secondary)
     }
     Spacer()
-    Button { dismiss() } label: {
-     Image(systemName:"xmark")
-      .font(.system(size:13,weight:.semibold))
-      .frame(width:28,height:28)
+    if hasMixedKinds {
+     EqualSegmentedControl(
+      selection: $filter,
+      options: FinishedFilter.allCases.map { .init(title: $0.title, value: $0) },
+      accessibilityLabelText: L("筛选")
+     )
+     .frame(width: 162, height: UIStyle.Inspector.controlBezelHeight)
     }
-     .buttonStyle(.plain).contentShape(Rectangle()).accessibilityLabel(L("关闭")).help(L("关闭"))
-     .keyboardShortcut(.cancelAction).disabled(model.busy)
-   }.padding(20)
+    SheetCloseButton(disabled: model.busy) { dismiss() }
+   }.padding(UIStyle.ActionBar.sheetPadding)
    Divider()
    if model.finishedItems.isEmpty {
     ContentUnavailableView(L("还没有处理结果"),systemImage:"square.stack",description:Text(L("选好片段后点击「处理」，处理结果会保存在这里。")))
@@ -198,8 +223,21 @@ struct FinishedView:View {
         }.buttonStyle(.plain)
        }.padding(.vertical,4)
        .listRowBackground(model.finishedFocus == item.id ? Color.accentColor.opacity(0.10) : Color.clear)
+       .onDrag {
+        guard item.isAvailable else { return NSItemProvider() }
+        let root = model.finishedStore.root
+        let url = item.kind == .gif ? item.gifURL(in: root) : item.movURL(in: root)
+        return NSItemProvider(contentsOf: url) ?? NSItemProvider()
+       }
        .contextMenu {
         if item.isAvailable {
+         if item.kind == .gif {
+          Button(L("复制 GIF")) {
+           let url = item.gifURL(in: model.finishedStore.root)
+           NSPasteboard.general.clearContents()
+           NSPasteboard.general.writeObjects([url as NSURL])
+          }
+         }
          Button(L("在访达中显示")) {
           let root = model.finishedStore.root
           let urls = item.kind == .livePhoto ? [item.imageURL(in: root), item.movURL(in: root)] : [item.gifURL(in: root)]
@@ -215,7 +253,20 @@ struct FinishedView:View {
      }.listStyle(.inset).frame(width:330).disabled(model.busy)
      Divider()
      if let item=displayedItems.first(where:{$0.id == model.finishedFocus}) ?? displayedItems.first {
-      FinishedPreview(item:item,root:model.finishedStore.root).id(item.id).padding(16).frame(maxWidth:.infinity,maxHeight:.infinity)
+      VStack(spacing:8) {
+       FinishedPreview(item:item,root:model.finishedStore.root).id(item.id).padding(.horizontal,16).padding(.top,16).frame(maxWidth:.infinity,maxHeight:.infinity)
+       HStack(spacing:8) {
+        Text(item.kind == .gif ? "GIF" : "\(item.resolvedImageExtension) + MOV")
+         .font(.caption2.weight(.semibold))
+        Text("·").foregroundStyle(.tertiary)
+        Text(String(format:"%.2f s", item.duration)).font(.caption2.monospacedDigit())
+        Text("·").foregroundStyle(.tertiary)
+        Text(ByteCountFormatter.string(fromByteCount:item.byteCount,countStyle:.file)).font(.caption2.monospacedDigit())
+       }
+       .foregroundStyle(.secondary)
+       .padding(.bottom,12)
+      }
+      .frame(maxWidth:.infinity,maxHeight:.infinity)
      } else { Color.clear.frame(maxWidth:.infinity,maxHeight:.infinity) }
     }
    }
@@ -244,31 +295,40 @@ struct FinishedView:View {
      .padding(.horizontal,10).padding(.vertical,6)
      .background((isErr ? Color.red : Color.secondary).opacity(0.10), in: RoundedRectangle(cornerRadius:8))
     }
-    HStack(alignment:.center,spacing:8) {
-     HStack(spacing:8) {
+    HStack(alignment:.center,spacing:UIStyle.ActionBar.buttonSpacing) {
+     HStack(spacing:UIStyle.ActionBar.buttonSpacing) {
       Button { model.toggleAllFinished() } label: {
        Label(L("全选"),systemImage:model.allFinishedSelected ? "checkmark.circle.fill" : "circle")
-      }.buttonStyle(.bordered).controlSize(.regular)
-       .frame(width:86,height:28)
+        .lineLimit(1)
+        .frame(maxWidth:.infinity,minHeight:UIStyle.ActionBar.capsuleHeight,maxHeight:UIStyle.ActionBar.capsuleHeight)
+      }.buttonStyle(.bordered).controlSize(.large).buttonBorderShape(.capsule)
+       .frame(width:UIStyle.ActionBar.finishedUtilityWidth)
        .help(L(model.allFinishedSelected ? "再次点击取消全选" : "选择全部处理结果"))
       Button { model.exportFinished() } label: {
        Label(L("导出"),systemImage:"folder")
-      }.buttonStyle(.bordered).controlSize(.regular)
-       .frame(width:86,height:28)
+        .lineLimit(1)
+        .frame(maxWidth:.infinity,minHeight:UIStyle.ActionBar.capsuleHeight,maxHeight:UIStyle.ActionBar.capsuleHeight)
+      }.buttonStyle(.bordered).controlSize(.large).buttonBorderShape(.capsule)
+       .frame(width:UIStyle.ActionBar.finishedUtilityWidth)
        .help(L("导出所选处理结果")).disabled(model.finishedSelection.isEmpty)
       Button(role:.destructive) {
        model.removeFinished()
       } label: {
        Label(L("删除"),systemImage:"trash")
-      }.buttonStyle(.bordered).controlSize(.regular)
-       .frame(width:86,height:28)
+        .lineLimit(1)
+        .frame(maxWidth:.infinity,minHeight:UIStyle.ActionBar.capsuleHeight,maxHeight:UIStyle.ActionBar.capsuleHeight)
+      }.buttonStyle(.bordered).controlSize(.large).buttonBorderShape(.capsule)
+       .frame(width:UIStyle.ActionBar.finishedUtilityWidth)
        .disabled(model.finishedSelection.isEmpty)
      }
-     Spacer(minLength:8)
-     HStack(spacing:8) {
+     Spacer(minLength:UIStyle.ActionBar.buttonSpacing)
+     HStack(spacing:UIStyle.ActionBar.buttonSpacing) {
       Button { showCollage=true } label: {
-       Label(L("拼图"),systemImage:"square.grid.2x2").frame(width:112,height:32)
+       Label(L("拼图"),systemImage:"square.grid.2x2")
+        .lineLimit(1)
+        .frame(maxWidth:.infinity,minHeight:UIStyle.ActionBar.capsuleHeight,maxHeight:UIStyle.ActionBar.capsuleHeight)
       }.buttonStyle(.bordered).controlSize(.large).buttonBorderShape(.capsule)
+       .frame(width:UIStyle.ActionBar.finishedDeliveryWidth)
        .disabled(!model.canCollage).help(L("请选择 2–9 张实况照片"))
       FinishedDelivery(model:model)
      }
@@ -287,10 +347,25 @@ struct FinishedView:View {
   .onChange(of: hasMixedKinds) { _, mixed in
    if !mixed { filter = .all }
   }
+  .onKeyPress(.upArrow) {
+   stepFocus(-1)
+   return .handled
+  }
+  .onKeyPress(.downArrow) {
+   stepFocus(1)
+   return .handled
+  }
   .onAppear {
    if model.finishedFocus == nil { model.finishedFocus=model.finishedItems.first?.id }
    if !model.finishedItems.isEmpty && !UserDefaults.standard.bool(forKey:"guide.finished.v1") { showContextGuide=true }
   }
+ }
+
+ private func stepFocus(_ delta: Int) {
+  guard !displayedItems.isEmpty else { return }
+  let current = displayedItems.firstIndex(where: { $0.id == model.finishedFocus }) ?? 0
+  let next = min(max(0, current + delta), displayedItems.count - 1)
+  model.finishedFocus = displayedItems[next].id
  }
 }
 

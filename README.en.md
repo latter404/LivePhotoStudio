@@ -24,12 +24,12 @@ LivePhoto Studio is a native macOS app for turning video clips into Live Photos 
 
 ## Features
 
-- **Video to Live Photo or GIF:** Trim on the timeline, pick a cover frame, preview changes, and cancel long exports with live progress feedback.
+- **Video to Live Photo or GIF:** Trim on the timeline with live drag timestamps, pick a video frame or import an external `JPG / HEIC / PNG` as the Live Photo cover (preserving original EXIF orientation and HDR Gain Maps), and cancel long exports with live progress and completion feedback.
 - **Three-second default and custom duration:** Output defaults to at most three seconds; drag either selection edge for a custom duration.
 - **Speed and GIF optimization:** Choose `0.25×`, `0.5×`, `1×`, `1.5×`, `2×`, or `4×` speed. GIF export shows a size estimate beforehand and uses sequential decoding with inter-frame dirty-rect compression.
 - **Crop, rotate, watermark, and mute:** Common landscape/portrait aspect ratios, freeform crop, 90° left/right rotation without black borders, text or image watermarks (resizable, adjustable opacity, draggable), and one-click mute.
 - **Full-chain HDR and HEIC covers:** Copies encoded video without re-encoding when no visual edit is needed. Custom output supports 480p–8K, 24/25/30/50/60 fps, and H.264/HEVC. For HLG/PQ HDR sources, HEVC paths (including crop, speed, watermarks, and Live Photo collages) preserve 10-bit HDR video and embed an HDR Gain Map in both `.JPG` and `.HEIC` covers.
-- **Continuous creation and batch delivery:** Process multiple clips, filter by type (All / Live / GIF) in **Processed**, and batch export, add to Photos, AirDrop, reveal in Finder, or manage local storage.
+- **Continuous creation and batch delivery:** Process multiple clips, filter by type (All / Live / GIF) in **Processed**, navigate with `↑/↓`, drag items directly out to Finder/apps or copy GIFs, and batch export, add to Photos, AirDrop, reveal in Finder, or manage local storage.
 - **Live Photo collage:** Combine 2–9 Live Photos with a vertical default layout for distinct clips, drag-to-reorder tiles, per-tile audio selection or full mute, and full Live Photo pairing (generated collages are excluded from being nested into new collages).
 - **Mac integration:** Drag and drop, a top-level Finder context-menu action, keyboard shortcuts (`Space` play/pause, `←/→` nudge cover, `⌘[` / `⌘]` rotate, `⌘E` export, `⌘O` open), first-use guide, English/Simplified Chinese UI, and light/dark appearance.
 

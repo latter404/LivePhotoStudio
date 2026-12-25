@@ -60,6 +60,7 @@ extension Model {
     }
     finishedItems.insert(item,at:0);finishedSelection.insert(item.id);sessionProcessedIDs.insert(item.id);finishedFocus=item.id
     setStatus("已完成处理");setFinishedStatus("")
+    showSuccessToast(L("已添加到「已处理」"))
    } catch is CancellationError {
     setStatus("已取消");setFinishedStatus("已取消")
    } catch {
